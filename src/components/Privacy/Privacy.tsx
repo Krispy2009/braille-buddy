@@ -1,4 +1,5 @@
 import React from "react";
+import { useFocusOnOpen } from "../../hooks/settleFocus";
 import { BackIcon } from "../Icons/Icons";
 import "./Privacy.css";
 
@@ -15,7 +16,7 @@ type PrivacyProps = {
  */
 export const Privacy = ({ accounts, onBack }: PrivacyProps) => {
   const headingRef = React.useRef<HTMLHeadingElement>(null);
-  React.useEffect(() => headingRef.current?.focus(), []);
+  useFocusOnOpen(headingRef);
 
   return (
     <div className="screen privacy">

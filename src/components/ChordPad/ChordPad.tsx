@@ -7,8 +7,15 @@ type ChordPadProps = {
   ref?: React.Ref<HTMLDivElement>;
   /** Mention Enter in the instructions (practice mode). */
   canSubmit?: boolean;
-  /** Ids of text read before the instructions, such as the question. */
+  /** Ids of text read before the instructions. */
   describedBy?: string;
+  /**
+   * Ids of text that is part of the pad's name, after "Braille keyboard":
+   * the question. In its name, not its description, because VoiceOver
+   * doesn't read a description when focus arrives, and focus comes back
+   * here after each question.
+   */
+  labelledBy?: string;
 };
 
 const Pad = styled.div`
@@ -98,8 +105,10 @@ export const ChordPad = ({
   ref,
   canSubmit = false,
   describedBy,
+  labelledBy,
 }: ChordPadProps) => {
   const helpId = React.useId();
+  const nameId = React.useId();
   const [active, setActive] = React.useState(false);
   const [collapsible] = React.useState(isTouchOnly);
   const [open, setOpen] = React.useState(false);
@@ -110,12 +119,18 @@ export const ChordPad = ({
         ref={ref}
         tabIndex={0}
         role="application"
-        aria-label="Braille keyboard"
+        aria-label={labelledBy ? undefined : "Braille keyboard"}
+        aria-labelledby={labelledBy ? `${nameId} ${labelledBy}` : undefined}
         aria-describedby={describedBy ? `${describedBy} ${helpId}` : helpId}
         data-active={active}
         onFocus={() => setActive(true)}
         onBlur={() => setActive(false)}
       >
+        {labelledBy && (
+          <span id={nameId} hidden>
+            Braille keyboard
+          </span>
+        )}
         <span aria-hidden="true">
           {active ? "Chord typing is on:" : "Keyboard: hold keys together"}
         </span>

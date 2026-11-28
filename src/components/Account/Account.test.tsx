@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import type { AccountActions, AccountState, Result } from "../../account/types";
@@ -9,12 +9,16 @@ beforeEach(() => localStorage.clear());
 type Fakes = Partial<Record<keyof AccountActions, (...args: never[]) => unknown>>;
 
 /** The screen with a fake account: actions are spies that move the state on. */
+/** Lets a fake action change the account state, as the real ones do. */
+const setStateRef: { current: (next: AccountState) => void } = { current: () => {} };
+
 const setup = (
   initial: AccountState = { phase: "signedOut" },
   fakes: Fakes = {},
   emailCode = true
 ) => {
   let setState: (next: AccountState) => void = () => {};
+  setStateRef.current = (next) => setState(next);
   const ok: Result = { ok: true };
   const actions = {
     load: vi.fn(),
@@ -55,9 +59,9 @@ const setup = (
 const status = () =>
   screen.getAllByRole("status").find((element) => element.classList.contains("account-status"))!;
 
-test("opens with focus on the heading and loads the account code", () => {
+test("opens with focus on the heading and loads the account code", async () => {
   const { actions } = setup();
-  expect(screen.getByRole("heading", { level: 2, name: "Account" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Account" })).toHaveFocus());
   expect(actions.load).toHaveBeenCalled();
 });
 
@@ -76,7 +80,7 @@ test("sending a code moves to the code box and says to check email", async () =>
   expect(actions.sendCode).toHaveBeenCalledWith("kim@example.com");
   expect(status()).toHaveTextContent("Code sent. Check your email.");
   const code = screen.getByLabelText("Code from the email");
-  expect(code).toHaveFocus();
+  await waitFor(() => expect(code).toHaveFocus());
   expect(code).toHaveAttribute("autocomplete", "one-time-code");
   expect(code).toHaveAttribute("inputmode", "numeric");
   expect(code).toHaveAccessibleDescription(/We sent a code to kim@example.com/);
@@ -92,7 +96,7 @@ test("a bad email is explained, tied to the field and announced", async () => {
   await user.click(screen.getByRole("button", { name: "Send me a code" }));
   const error = screen.getByText(/does not look right/);
   expect(error).toHaveAttribute("aria-live", "polite");
-  expect(email).toHaveFocus();
+  await waitFor(() => expect(email).toHaveFocus());
   expect(actions.sendCode).not.toHaveBeenCalled();
 });
 
@@ -113,7 +117,7 @@ test("typing the code signs in and moves focus to the signed-in card", async () 
   await user.type(screen.getByLabelText("Code from the email"), "123 456");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   expect(actions.verifyCode).toHaveBeenCalledWith("kim@example.com", "123456");
-  expect(screen.getByRole("heading", { name: "Signed in" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Signed in" })).toHaveFocus());
   expect(screen.getByText("kim@example.com")).toBeInTheDocument();
   expect(screen.getByText("Synced")).toBeInTheDocument();
 });
@@ -130,7 +134,7 @@ test("a wrong code is announced and the code box keeps focus", async () => {
   expect(code).toHaveAccessibleDescription(/Type the 6-digit code/);
   await user.clear(code);
   await user.type(code, "999999{Enter}");
-  expect(code).toHaveFocus();
+  await waitFor(() => expect(code).toHaveFocus());
   expect(code).toHaveAttribute("aria-invalid", "true");
   expect(code).toHaveAccessibleDescription(/That code did not work/);
 });
@@ -143,7 +147,7 @@ test("the code box comes back after the app reloads, and can be left", async () 
   const { user } = setup();
   expect(screen.getByLabelText("Code from the email")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Use a different email" }));
-  expect(screen.getByLabelText("Email address")).toHaveFocus();
+  await waitFor(() => expect(screen.getByLabelText("Email address")).toHaveFocus());
   expect(localStorage.getItem("braille-buddy:account-pending")).toBeNull();
 });
 
@@ -155,8 +159,27 @@ test("an expired sign-in link is explained", () => {
 test("sync problems are shown quietly with a way to try again", async () => {
   const { user, actions } = setup({ phase: "signedIn", email: "kim@example.com", sync: "offline" });
   expect(screen.getByText("Offline, will sync later")).toHaveAttribute("role", "status");
-  await user.click(screen.getByRole("button", { name: "Try again now" }));
+  const retry = screen.getByRole("button", { name: "Try again now" });
+  await user.click(retry);
   expect(actions.syncNow).toHaveBeenCalled();
+});
+
+test("Try again now keeps focus while the sync runs again, then goes", async () => {
+  const { user, actions } = setup(
+    { phase: "signedIn", email: "kim@example.com", sync: "offline" },
+    {
+      syncNow: vi.fn(() => setStateRef.current({ phase: "signedIn", email: "kim@example.com", sync: "syncing" })),
+    }
+  );
+  const retry = screen.getByRole("button", { name: "Try again now" });
+  await user.click(retry);
+  expect(actions.syncNow).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(retry).toHaveFocus());
+  expect(retry).toHaveAttribute("aria-disabled", "true");
+  await user.click(retry);
+  expect(actions.syncNow).toHaveBeenCalledTimes(1);
+  await user.tab();
+  expect(screen.queryByRole("button", { name: "Try again now" })).not.toBeInTheDocument();
 });
 
 test("signing out says local progress stays", async () => {
@@ -164,7 +187,7 @@ test("signing out says local progress stays", async () => {
   await user.click(screen.getByRole("button", { name: "Sign out" }));
   expect(actions.signOut).toHaveBeenCalled();
   expect(status()).toHaveTextContent("Signed out. Your progress stays on this device.");
-  expect(screen.getByRole("heading", { name: "Save your progress" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Save your progress" })).toHaveFocus());
 });
 
 describe("deleting the account", () => {
@@ -175,7 +198,7 @@ describe("deleting the account", () => {
     await user.click(screen.getByRole("button", { name: "Delete my account" }));
     const dialog = screen.getByRole("group", { name: "Delete your account?" });
     expect(dialog).toHaveAccessibleDescription(/cannot be undone.*Progress on this device stays/);
-    expect(screen.getByRole("heading", { name: "Delete your account?" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Delete your account?" })).toHaveFocus());
     expect(actions.deleteAccount).not.toHaveBeenCalled();
   });
 
@@ -183,7 +206,7 @@ describe("deleting the account", () => {
     const { user, actions } = setup(signedIn);
     await user.click(screen.getByRole("button", { name: "Delete my account" }));
     await user.click(screen.getByRole("button", { name: "Keep my account" }));
-    expect(screen.getByRole("button", { name: "Delete my account" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Delete my account" })).toHaveFocus());
     expect(actions.deleteAccount).not.toHaveBeenCalled();
   });
 
@@ -192,7 +215,7 @@ describe("deleting the account", () => {
     await user.click(screen.getByRole("button", { name: "Delete my account" }));
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("group", { name: "Delete your account?" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete my account" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Delete my account" })).toHaveFocus());
   });
 
   test("confirming deletes, signs out and says local progress stays", async () => {
@@ -203,7 +226,7 @@ describe("deleting the account", () => {
     expect(status()).toHaveTextContent(
       "Your account is deleted. Your progress is still on this device"
     );
-    expect(screen.getByRole("heading", { name: "Save your progress" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Save your progress" })).toHaveFocus());
   });
 
   test("a failed deletion says so and keeps the account", async () => {
@@ -223,6 +246,31 @@ test("with no connection, offers to try again", async () => {
   actions.load.mockClear();
   await user.click(screen.getByRole("button", { name: "Try again" }));
   expect(actions.load).toHaveBeenCalled();
+});
+
+test("after Try again, focus goes to the step that replaces No connection", async () => {
+  // The screen loads once as it opens, still with no connection.
+  let calls = 0;
+  const { user } = setup({ phase: "unavailable" }, {
+    load: vi.fn(() => {
+      calls += 1;
+      if (calls > 1) setStateRef.current({ phase: "signedOut" });
+    }),
+  });
+  await waitFor(() => expect(screen.getByRole("heading", { level: 2 })).toHaveFocus());
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.getByRole("heading", { level: 3 })).toHaveFocus());
+  expect(screen.getByLabelText("Email address")).toBeInTheDocument();
+});
+
+test("a lost connection is said by the field but doesn't mark it invalid", async () => {
+  const { user } = setup(undefined, {
+    sendCode: vi.fn(async () => ({ ok: false, error: "network" }) as Result),
+  });
+  await user.type(screen.getByLabelText("Email address"), "kim@example.com");
+  await user.click(screen.getByRole("button", { name: "Send me a code" }));
+  expect(screen.getByText(/Could not reach the server/)).toBeInTheDocument();
+  expect(screen.getByLabelText("Email address")).not.toHaveAttribute("aria-invalid");
 });
 
 test("links to the privacy note", async () => {
@@ -249,7 +297,7 @@ describe("with the email code off (link only)", () => {
     await user.click(screen.getByRole("button", { name: "Send me a link" }));
     expect(actions.sendCode).toHaveBeenCalledWith("kim@example.com");
     expect(status()).toHaveTextContent("Link sent. Check your email.");
-    expect(screen.getByRole("heading", { name: "Check your email" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Check your email" })).toHaveFocus());
     expect(
       screen.getByText(/We sent a sign-in link to/).closest("p")
     ).toHaveTextContent(
@@ -271,7 +319,7 @@ describe("with the email code off (link only)", () => {
     await user.click(screen.getByRole("button", { name: "Send a new link" }));
     expect(actions.sendCode).toHaveBeenCalledWith("kim@example.com");
     expect(status()).toHaveTextContent("We sent a new link to kim@example.com.");
-    expect(screen.getByRole("heading", { name: "Check your email" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Check your email" })).toHaveFocus());
   });
 
   test("a failed resend is shown in a live region", async () => {
@@ -293,7 +341,7 @@ describe("with the email code off (link only)", () => {
     );
     const { user } = linkSetup();
     await user.click(screen.getByRole("button", { name: "Use a different email" }));
-    expect(screen.getByLabelText("Email address")).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText("Email address")).toHaveFocus());
   });
 
   test("an expired link says to send a new link, not a code", () => {

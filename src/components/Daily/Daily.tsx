@@ -1,4 +1,5 @@
 import React from "react";
+import { focusAfterSettle } from "../../hooks/settleFocus";
 import type { Course } from "../../courses";
 import {
   attemptsFor,
@@ -50,8 +51,6 @@ const sayWord = (word: string, language: string) =>
   `${word} (${spellWord(word, language)})`;
 type FocusTarget = "heading" | "step" | "outcome";
 
-/** How long a finished half's outcome settles before it takes focus. */
-const SETTLE_MS = 100;
 
 /**
  * The daily puzzle: read a word in braille, then write another, with up to
@@ -90,7 +89,7 @@ const DailyFrame = ({
   const ownRef = React.useRef<HTMLHeadingElement>(null);
   const ref = headingRef ?? ownRef;
   React.useEffect(() => {
-    if (!headingRef) ownRef.current?.focus();
+    if (!headingRef) return focusAfterSettle(() => ownRef.current?.focus());
   }, [headingRef]);
   // Escape goes back, like the Back button. Not from a field with typing in it.
   useEscape(onBack);
@@ -151,15 +150,9 @@ const DailyGame = ({
 
   React.useEffect(() => {
     const refs = { heading: headingRef, step: stepRef, outcome: outcomeRef };
-    const move = () => refs[focus.target].current?.focus();
-    if (focus.target !== "outcome") {
-      move();
-      return;
-    }
-    // A moment after the outcome appears, not in the same frame: VoiceOver
-    // with Safari missed a focus move made while the page was still changing.
-    const timer = window.setTimeout(move, SETTLE_MS);
-    return () => window.clearTimeout(timer);
+    // The heading, a new half's heading or a half's outcome: each is new to
+    // the page, so focus waits for it to settle.
+    return focusAfterSettle(() => refs[focus.target].current?.focus());
   }, [focus]);
 
   const attempts = attemptsFor(puzzle, record);

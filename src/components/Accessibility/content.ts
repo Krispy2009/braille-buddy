@@ -16,7 +16,7 @@ export const WHAT_IT_TEACHES: string[] = [
 ];
 
 export const GOAL =
-  "Braille Buddy aims to meet WCAG 2.2 level AA. It has not been independently audited yet, so this page says what is built in, what has been tested with assistive technology, and what is still missing.";
+  "Braille Buddy aims to meet WCAG 2.2 level AA. It was last checked against it, and the problems found were fixed, on 28 November 2026. It has not been independently audited yet, so this page says what is built in, what has been tested with assistive technology, and what is still missing.";
 
 export const BUILT_IN: string[] = [
   "Play entirely from the keyboard, with a visible focus outline. Escape leaves a lesson or the daily puzzle, like its close button; Backspace clears the dots.",
@@ -44,13 +44,19 @@ export const TEST_RESULTS: TestResult[] = [
   { setup: "NVDA with Firefox", platform: "Windows", status: "Not tested yet" },
   { setup: "NVDA with Chrome", platform: "Windows", status: "Not tested yet" },
   { setup: "JAWS with Chrome", platform: "Windows", status: "Not tested yet" },
-  { setup: "VoiceOver with Safari", platform: "Mac", status: "Not tested yet" },
+  {
+    setup: "VoiceOver with Safari",
+    platform: "Mac",
+    status: "Works",
+    tested: "28 November 2026, macOS 26.5.2, Safari 26.5.2",
+    notes: "Every screen, lessons, cards and the daily puzzle were tried. Pressing Tab from an answer's result to the next button reads the result again.",
+  },
   { setup: "VoiceOver", platform: "iPhone", status: "Not tested yet" },
   { setup: "TalkBack with Chrome", platform: "Android", status: "Not tested yet" },
 ];
 
 export const KNOWN_GAPS: string[] = [
-  "No screen reader testing has been done yet (see the table above), so there may be problems this page does not list.",
+  "Only VoiceOver with Safari on a Mac has been tested so far (see the table above), so there may be problems this page does not list.",
   "Braille Buddy shows braille on the screen only. It does not send braille to a refreshable braille display, and it cannot make braille you can feel.",
   "The page has not had an independent accessibility audit.",
 ];

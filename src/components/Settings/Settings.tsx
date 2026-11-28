@@ -1,4 +1,5 @@
 import React from "react";
+import { focusAfterSettle } from "../../hooks/settleFocus";
 import type { Language } from "../../game/braille";
 import {
   Accent,
@@ -60,7 +61,8 @@ const COMFORT: { key: ComfortSetting; name: string }[] = [
   { key: "biggerText", name: "Bigger text" },
 ];
 
-export type SettingsFocus = "course";
+/** What to focus on opening: the course, or the link back from a page. */
+export type SettingsFocus = "course" | "account" | "accessibility" | "privacy";
 
 type SettingsProps = {
   settings: SettingsType;
@@ -98,16 +100,24 @@ export const Settings = ({
   const id = React.useId();
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   const courseRef = React.useRef<HTMLFieldSetElement>(null);
+  const linksRef = React.useRef<HTMLDivElement>(null);
 
-  React.useEffect(() => {
-    if (focus === "course") {
-      // The chosen radio, so a screen reader says "Course, grouping, English,
-      // radio button, checked" and the arrow keys work straight away.
-      courseRef.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
-    } else {
-      headingRef.current?.focus();
-    }
-  }, [focus]);
+  React.useEffect(
+    () =>
+      focusAfterSettle(() => {
+        if (focus === "course") {
+          // The chosen radio, so a screen reader says "Course, grouping,
+          // English, radio button, checked" and the arrows work straight away.
+          courseRef.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
+        } else if (focus) {
+          // Back from a page opened here: the link that opened it.
+          linksRef.current?.querySelector<HTMLElement>(`[data-return="${focus}"]`)?.focus();
+        } else {
+          headingRef.current?.focus();
+        }
+      }),
+    [focus]
+  );
 
   return (
     <div className="screen settings">
@@ -129,7 +139,8 @@ export const Settings = ({
           const { name, hint, picture } = DOT_ENTRY_OPTIONS[option];
           return (
             // The whole card is the target; the hint is a description, so
-            // the radio's name stays short.
+            // the radio's name stays short. Hidden as text inside the label,
+            // or Safari folds it into the name and VoiceOver says it twice.
             <label key={option} className="option-card">
               <input
                 type="radio"
@@ -144,7 +155,7 @@ export const Settings = ({
                 <span id={`${id}-${option}-name`} className="option-name">
                   {name}
                 </span>
-                <span id={`${id}-${option}-hint`} className="option-hint">
+                <span id={`${id}-${option}-hint`} className="option-hint" aria-hidden="true">
                   {hint}
                 </span>
               </span>
@@ -206,7 +217,12 @@ export const Settings = ({
         <label className="switch-row">
           <span className="option-text">
             <span>Keyboard shortcuts</span>
-            <span id={`${id}-shortcuts-hint`} className="option-hint switch-hint">
+            {/* Read once, as the description: hidden as label text. */}
+            <span
+              id={`${id}-shortcuts-hint`}
+              className="option-hint switch-hint"
+              aria-hidden="true"
+            >
               Type dots with F D S J K L and 1 to 6, and jump to a card by
               typing its letter. Turn off if these keys clash with your screen
               reader.
@@ -226,16 +242,31 @@ export const Settings = ({
 
       <LanguagePicker ref={courseRef} language={language} onChange={onLanguageChange} />
 
-      <div className="settings-links">
+      <div ref={linksRef} className="settings-links">
         {onAccount && (
-          <button type="button" className="quiet-button settings-link" onClick={onAccount}>
+          <button
+            type="button"
+            className="quiet-button settings-link"
+            data-return="account"
+            onClick={onAccount}
+          >
             Account
           </button>
         )}
-        <button type="button" className="quiet-button settings-link" onClick={onAccessibility}>
+        <button
+          type="button"
+          className="quiet-button settings-link"
+          data-return="accessibility"
+          onClick={onAccessibility}
+        >
           Accessibility
         </button>
-        <button type="button" className="quiet-button settings-link" onClick={onPrivacy}>
+        <button
+          type="button"
+          className="quiet-button settings-link"
+          data-return="privacy"
+          onClick={onPrivacy}
+        >
           Privacy
         </button>
       </div>

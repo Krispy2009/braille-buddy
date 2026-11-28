@@ -1,4 +1,5 @@
 import React from "react";
+import { useFocusOnOpen } from "../../hooks/settleFocus";
 import { BraillerKeys, BraillerKeysHelp } from "../BraillerKeys/BraillerKeys";
 import { Cell } from "../Cell/Cell";
 import { ChordPad } from "../ChordPad/ChordPad";
@@ -115,7 +116,7 @@ export const Board = ({
   });
 
   const headingRef = React.useRef<HTMLHeadingElement>(null);
-  React.useEffect(() => headingRef.current?.focus(), []);
+  useFocusOnOpen(headingRef);
 
   const helpId = React.useId();
   const withKeys = dotEntry === "keys";

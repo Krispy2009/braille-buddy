@@ -202,6 +202,18 @@ test('never ends an announcement sentence on a single letter', async () => {
   expect(text).not.toMatch(/(^|\s)\S\./);
 });
 
+test('each screen has its own page title', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  expect(document.title).toBe('Braille Buddy');
+  await user.click(screen.getByRole('button', { name: 'Settings' }));
+  expect(document.title).toBe('Settings – Braille Buddy');
+  await user.click(screen.getByRole('button', { name: 'Back' }));
+  expect(document.title).toBe('Braille Buddy');
+  await user.click(screen.getByRole('button', { name: 'Explore the cell' }));
+  expect(document.title).toBe('Explore – Braille Buddy');
+});
+
 test('footer credits and links to kristi.cy', () => {
   render(<App />);
 
@@ -220,7 +232,7 @@ test.each(['Accessibility', 'Privacy'])(
     render(<App />);
     await user.click(screen.getByRole('button', { name }));
     await user.click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.getByRole('button', { name })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name })).toHaveFocus());
   }
 );
 
@@ -312,10 +324,10 @@ describe('Home and the screens it opens', () => {
     expect(screen.getByRole('heading', { level: 2, name: "Start with a. It's just one dot." })).toBeInTheDocument();
     expect(screen.getByText('English · 0 of 26 letters learnt')).toBeInTheDocument();
     // The card's key says exactly what the base says: one action, two ways in.
-    expect(screen.getByRole('button', { name: 'Card 1: a, dot 1. Start lesson.' })).toHaveTextContent('Start lesson');
+    expect(screen.getByRole('button', { name: 'Card 1, new: a, dot 1. Start lesson.' })).toHaveTextContent('Start lesson');
     // One dot is "dot 1", on the card as in its name.
-    expect(screen.getByRole('button', { name: 'Card 1: a, dot 1. Start lesson.' })).toHaveTextContent(/dot 1(?!\d)/);
-    expect(screen.getByRole('button', { name: 'Card 1: a, dot 1. Start lesson.' })).not.toHaveTextContent('dots');
+    expect(screen.getByRole('button', { name: 'Card 1, new: a, dot 1. Start lesson.' })).toHaveTextContent(/dot 1(?!\d)/);
+    expect(screen.getByRole('button', { name: 'Card 1, new: a, dot 1. Start lesson.' })).not.toHaveTextContent('dots');
     expect(screen.getByText(/new cards to learn today/)).toHaveTextContent(
       'Five new cards to learn today: a, b, c, d, e.'
     );
@@ -349,7 +361,7 @@ describe('Home and the screens it opens', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'You know 1 letter. Next up: g.' })).toBeInTheDocument();
     expect(screen.getByText('English · 25 to go')).toBeInTheDocument();
     // f is learnt, so the next card is g, seen once already.
-    expect(screen.getByRole('button', { name: 'Card 7: g, dots 1, 2, 4 and 5. Keep going.' })).toHaveTextContent(
+    expect(screen.getByRole('button', { name: 'Card 7, learning: g, dots 1, 2, 4 and 5. Keep going.' })).toHaveTextContent(
       'learning'
     );
     // The lesson is begun, so its cards are no longer all new.
@@ -423,7 +435,7 @@ describe('Home and the screens it opens', () => {
     expect(screen.getByRole('heading', { level: 3, name: 'Meet the new cards' })).toBeInTheDocument();
     await meetTheCards(user);
     const heading = screen.getByRole('heading', { level: 2, name: 'English: Letters a to e' });
-    expect(heading).toHaveFocus();
+    await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getByRole('heading', { level: 3 })).toHaveAccessibleName(
       'Write the letter a in braille'
     );
@@ -439,7 +451,7 @@ describe('Home and the screens it opens', () => {
     // that started it.
     await user.click(screen.getByRole('button', { name: 'Close lesson' }));
     expect(screen.queryByRole('heading', { level: 2, name: 'English lessons' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Start lesson' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start lesson' })).toHaveFocus());
     vi.restoreAllMocks();
   });
 
@@ -448,7 +460,7 @@ describe('Home and the screens it opens', () => {
     render(<App />);
     await user.click(screen.getByRole('button', { name: 'Start lesson' }));
     await user.click(screen.getByRole('button', { name: 'Close lesson' }));
-    expect(screen.getByRole('button', { name: 'Start lesson' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start lesson' })).toHaveFocus());
   });
 
   test('a lesson started from the lesson list closes back to the list', async () => {
@@ -458,9 +470,9 @@ describe('Home and the screens it opens', () => {
     await user.click(screen.getByRole('button', { name: 'Start Letters a to e' }));
     await meetTheCards(user);
     await user.click(screen.getByRole('button', { name: 'Close lesson' }));
-    expect(screen.getByRole('button', { name: 'Start Letters a to e' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start Letters a to e' })).toHaveFocus());
     await user.click(screen.getByRole('button', { name: 'Home' }));
-    expect(screen.getByRole('button', { name: 'Lessons' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Lessons' })).toHaveFocus());
   });
 
   test('Escape leaves the new cards, a lesson and the daily puzzle like their way out', async () => {
@@ -470,7 +482,7 @@ describe('Home and the screens it opens', () => {
     render(<App />);
     await user.click(screen.getByRole('button', { name: 'Start lesson' }));
     await user.keyboard('{Escape}');
-    expect(screen.getByRole('button', { name: 'Start lesson' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start lesson' })).toHaveFocus());
 
     // In a lesson Backspace clears the dots and Escape closes, even with
     // dots raised: one key never means two things.
@@ -482,7 +494,7 @@ describe('Home and the screens it opens', () => {
     await user.keyboard('{Backspace}');
     expect(screen.getByRole('button', { name: 'Dot 1' })).toHaveAttribute('aria-pressed', 'false');
     await user.keyboard('1{Escape}');
-    expect(screen.getByRole('button', { name: 'Start Letters a to e' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start Letters a to e' })).toHaveFocus());
     await user.click(screen.getByRole('button', { name: 'Home' }));
 
     // Escape never throws away a typed word: in the field it waits until
@@ -494,7 +506,7 @@ describe('Home and the screens it opens', () => {
     expect(screen.getByRole('heading', { level: 3, name: 'Read it' })).toBeInTheDocument();
     await user.clear(field);
     await user.keyboard('{Escape}');
-    expect(screen.getByRole('button', { name: 'Daily puzzle, new today' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Daily puzzle, new today' })).toHaveFocus());
     vi.restoreAllMocks();
   });
 
@@ -521,7 +533,7 @@ describe('Home and the screens it opens', () => {
     await waitFor(() => expect(screen.getByRole('group', { name: /Lesson done\./ })).toHaveFocus());
     await user.click(screen.getByRole('button', { name: 'Back to lessons' }));
     expect(screen.getByRole('heading', { level: 2, name: 'English lessons' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Letters a to e/ })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Letters a to e/ })).toHaveFocus());
     vi.restoreAllMocks();
   });
 
@@ -532,7 +544,7 @@ describe('Home and the screens it opens', () => {
     await user.click(screen.getByRole('button', { name: 'Greek' }));
     expect(screen.getByText('Cards · Greek')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Home' }));
-    expect(screen.getByRole('button', { name: 'All the cards' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'All the cards' })).toHaveFocus());
     expect(screen.getByText('English · 0 of 26 letters learnt')).toBeInTheDocument();
     expect(localStorage.getItem('braille-buddy:practice-language')).toBeNull();
   });
@@ -540,7 +552,7 @@ describe('Home and the screens it opens', () => {
   test('the front card starts the next lesson too', async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', { name: 'Card 1: a, dot 1. Start lesson.' }));
+    await user.click(screen.getByRole('button', { name: 'Card 1, new: a, dot 1. Start lesson.' }));
     expect(screen.getByRole('heading', { level: 3, name: 'Meet the new cards' })).toBeInTheDocument();
   });
 
@@ -548,8 +560,8 @@ describe('Home and the screens it opens', () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole('button', { name: 'Lessons' }));
-    expect(screen.getByRole('heading', { level: 2, name: 'English lessons' })).toHaveFocus();
-    expect(screen.getByText(/days in a row/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'English lessons' })).toHaveFocus());
+    expect(screen.getByText(/^0 points, 0 days in a row\.$/)).toBeInTheDocument();
   });
 
   test('with every letter learnt, the headline says so and the caption has no count', () => {
@@ -578,15 +590,15 @@ describe('Home and the screens it opens', () => {
     expect(screen.getByText(/You have finished every lesson in English. Practise everything/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Every lesson done. Keep them fresh.' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Practise everything' }));
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'English: Everything so far' })
-    ).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 2, name: 'English: Everything so far' })).toHaveFocus()
+    );
   });
 
   test('Greek cards are marked as Greek and named for screen readers', () => {
     localStorage.setItem('braille-buddy:practice-language', 'greek');
     render(<App />);
-    expect(screen.getByRole('button', { name: 'Card 1: alpha, dot 1. Start lesson.' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Card 1, new: alpha, dot 1. Start lesson.' })).toBeInTheDocument();
     const today = screen.getByText(/new cards to learn today/);
     expect(within(today).getByText('β')).toHaveAttribute('lang', 'el');
     expect(today).toHaveTextContent(/alpha/);
@@ -594,19 +606,19 @@ describe('Home and the screens it opens', () => {
 
   test('Explore opens with focus on its heading and goes back to Home', async () => {
     const user = await renderExplore();
-    expect(screen.getByRole('heading', { level: 2, name: 'Raise dots, see the letter' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Raise dots, see the letter' })).toHaveFocus());
     expect(screen.getAllByRole('status')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Home' }));
-    expect(screen.getByRole('button', { name: 'Explore the cell' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Explore the cell' })).toHaveFocus());
   });
 
   test('the gear opens Settings and Back returns to it', async () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole('button', { name: 'Settings' }));
-    expect(screen.getByRole('heading', { level: 2, name: 'Settings' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Settings' })).toHaveFocus());
     await user.click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.getByRole('button', { name: 'Settings' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Settings' })).toHaveFocus());
   });
 
   test('the Daily puzzle row opens the puzzle, and Back returns to the row', async () => {
@@ -615,11 +627,11 @@ describe('Home and the screens it opens', () => {
     const row = screen.getByRole('button', { name: 'Daily puzzle, new today' });
     expect(row).toHaveTextContent('Daily puzzleNew today');
     await user.click(row);
-    expect(screen.getByRole('heading', { level: 2, name: /^Daily puzzle: English, / })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: /^Daily puzzle: English, / })).toHaveFocus());
     expect(screen.getByRole('heading', { level: 3, name: 'Read it' })).toBeInTheDocument();
     expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.getByRole('button', { name: 'Daily puzzle, new today' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Daily puzzle, new today' })).toHaveFocus());
   });
 
   test('the row says when today is started but not done', () => {
