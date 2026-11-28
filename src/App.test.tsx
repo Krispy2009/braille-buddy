@@ -213,6 +213,17 @@ test('footer credits and links to kristi.cy', () => {
   );
 });
 
+test.each(['Accessibility', 'Privacy'])(
+  'Back from the footer %s page focuses the footer button again',
+  async (name) => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name }));
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('button', { name })).toHaveFocus();
+  }
+);
+
 test('Home says honestly what the app can and cannot teach to a new player, until the first lesson is done', () => {
   render(<App />);
   const note = screen.getByText(/teaches the dot patterns of braille/);
@@ -507,7 +518,7 @@ describe('Home and the screens it opens', () => {
       'Write the letter e in braille'
     );
     await user.keyboard('15{Enter}');
-    expect(screen.getByRole('status')).toHaveTextContent('Lesson done.');
+    await waitFor(() => expect(screen.getByRole('group', { name: /Lesson done\./ })).toHaveFocus());
     await user.click(screen.getByRole('button', { name: 'Back to lessons' }));
     expect(screen.getByRole('heading', { level: 2, name: 'English lessons' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Letters a to e/ })).toHaveFocus();

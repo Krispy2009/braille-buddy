@@ -87,6 +87,10 @@ export const WriteHalf = ({
   const language = puzzle.course;
   const letters = wordLetters(puzzle.write);
   const answer = wordCells(puzzle.write, language);
+  // On the first letter there is no Previous letter. When it was used to
+  // get there, it stays (shut) until focus leaves it, so focus isn't lost
+  // and a screen reader still hears which letter it is on.
+  const [holdPrevious, setHoldPrevious] = React.useState(false);
   const [entry, setEntry] = React.useState<CellEntry>(() => {
     const last = tries[tries.length - 1];
     return last ? { cells: toCells(last), current: 0 } : startEntry(letters.length);
@@ -243,11 +247,17 @@ export const WriteHalf = ({
           >
             {isLastCell(entry) ? "Check word" : "Next letter"}
           </button>
-          {entry.current > 0 && (
+          {(entry.current > 0 || holdPrevious) && (
             <button
               type="button"
               className={withKeys ? "quiet-button" : "outline-button"}
-              onClick={() => goToCell(previousCell(entry))}
+              aria-disabled={entry.current === 0 || undefined}
+              onClick={() => {
+                if (entry.current === 0) return;
+                if (entry.current === 1) setHoldPrevious(true);
+                goToCell(previousCell(entry));
+              }}
+              onBlur={() => setHoldPrevious(false)}
             >
               Previous letter
             </button>

@@ -11,6 +11,9 @@ type CardsProps = {
   course: Course;
   /** Open on this card. The first one by default. */
   letter?: string;
+  /** Typing a letter jumps to its card. Off with the keyboard shortcuts
+   * setting, so a screen reader or voice control keeps those keys. */
+  keyShortcuts?: boolean;
   /** Back to Home. */
   onHome: () => void;
 };
@@ -35,7 +38,12 @@ const plain = (text: string) =>
  * decks are a tap away, for a look only: the course itself is chosen in
  * Settings, so browsing Greek cards never moves Home or the lessons.
  */
-export const Cards = ({ course: ownCourse, letter, onHome }: CardsProps) => {
+export const Cards = ({
+  course: ownCourse,
+  letter,
+  keyShortcuts = true,
+  onHome,
+}: CardsProps) => {
   const [language, setLanguage] = React.useState<Language>(ownCourse.id);
   const course = language === ownCourse.id ? ownCourse : getCourse(language);
   const letters = course.letters.map((entry) => entry.letter);
@@ -55,6 +63,7 @@ export const Cards = ({ course: ownCourse, letter, onHome }: CardsProps) => {
   // Typing a letter, digit or sign opens its card, with no need to find it
   // in the index. A pair such as "ου" opens on its first letter.
   React.useEffect(() => {
+    if (!keyShortcuts) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
       if ([...event.key].length !== 1 || event.key === " ") return;
@@ -69,7 +78,7 @@ export const Cards = ({ course: ownCourse, letter, onHome }: CardsProps) => {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [letters]);
+  }, [letters, keyShortcuts]);
 
   return (
     <div className="screen cards">
@@ -108,8 +117,9 @@ export const Cards = ({ course: ownCourse, letter, onHome }: CardsProps) => {
       {/* Beside the card on a wide window. */}
       <div className="card-library">
         <p className="eyebrow card-hint">
-          On a keyboard, type a letter to jump to its card, or use the left and right
-          arrow keys.
+          {keyShortcuts
+            ? "On a keyboard, type a letter to jump to its card, or use the left and right arrow keys."
+            : "On a keyboard, use the left and right arrow keys."}
         </p>
 
         {GROUPS.map(({ kind, title }) => {

@@ -48,7 +48,10 @@ type Step = "read" | "write" | "result";
 /** "cat (c, a, t)": a word for the live region, spelled as it is written. */
 const sayWord = (word: string, language: string) =>
   `${word} (${spellWord(word, language)})`;
-type FocusTarget = "heading" | "step" | "continue";
+type FocusTarget = "heading" | "step" | "outcome";
+
+/** How long a finished half's outcome settles before it takes focus. */
+const SETTLE_MS = 100;
 
 /**
  * The daily puzzle: read a word in braille, then write another, with up to
@@ -135,15 +138,28 @@ const DailyGame = ({
   const [record, setRecord] = React.useState(() => loadDaily(puzzle.day, language));
   const [step, setStep] = React.useState<Step>(() => firstStep(puzzle, record));
   const [status, setStatus] = React.useState("");
+  // How a finished half went. Not a live region: focus moves to it, so it is
+  // read once, with the button to go on straight after it. A live region
+  // announced at the same moment as a focus move was dropped by VoiceOver.
+  const [outcome, setOutcome] = React.useState("");
   // Opening the screen moves focus to its heading.
   const [focus, setFocus] = React.useState<{ target: FocusTarget }>({ target: "heading" });
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   const stepRef = React.useRef<HTMLHeadingElement>(null);
-  const continueRef = React.useRef<HTMLButtonElement>(null);
+  const outcomeRef = React.useRef<HTMLDivElement>(null);
+  const outcomeId = React.useId();
 
   React.useEffect(() => {
-    const refs = { heading: headingRef, step: stepRef, continue: continueRef };
-    refs[focus.target].current?.focus();
+    const refs = { heading: headingRef, step: stepRef, outcome: outcomeRef };
+    const move = () => refs[focus.target].current?.focus();
+    if (focus.target !== "outcome") {
+      move();
+      return;
+    }
+    // A moment after the outcome appears, not in the same frame: VoiceOver
+    // with Safari missed a focus move made while the page was still changing.
+    const timer = window.setTimeout(move, SETTLE_MS);
+    return () => window.clearTimeout(timer);
   }, [focus]);
 
   const attempts = attemptsFor(puzzle, record);
@@ -153,6 +169,12 @@ const DailyGame = ({
   const save = (next: DailyRecord) => {
     setRecord(next);
     saveDaily(puzzle.day, language, next);
+  };
+
+  const finishHalf = (text: string) => {
+    setStatus("");
+    setOutcome(text);
+    setFocus({ target: "outcome" });
   };
 
   const guessRead = (text: string): boolean => {
@@ -169,9 +191,9 @@ const DailyGame = ({
     save({ ...record, read: tries });
     const word = sayWord(puzzle.read, language);
     if (guess === puzzle.read) {
-      setStatus(`Yes! The word is ${word}.`);
+      finishHalf(`Yes! The word is ${word}.`);
     } else if (tries.length >= MAX_TRIES) {
-      setStatus(`Not this time. The word is ${word}.`);
+      finishHalf(`Not this time. The word is ${word}.`);
     } else {
       const marks = letterMarks(guess, puzzle.read);
       setStatus(
@@ -179,7 +201,6 @@ const DailyGame = ({
       );
       return true;
     }
-    setFocus({ target: "continue" });
     return true;
   };
 
@@ -200,20 +221,19 @@ const DailyGame = ({
     save(next);
     const answer = cellsInWords(wordCells(puzzle.write, language));
     if (result.solved) {
-      setStatus(`Yes! You wrote ${sayWord(puzzle.write, language)} in braille.`);
+      finishHalf(`Yes! You wrote ${sayWord(puzzle.write, language)} in braille.`);
     } else if (result.finished) {
-      setStatus(`Not this time. In braille, ${sayWord(puzzle.write, language)} is ${answer}.`);
+      finishHalf(`Not this time. In braille, ${sayWord(puzzle.write, language)} is ${answer}.`);
     } else {
       setStatus(`Not quite. ${hintText(marks)} ${triesLeftText(tries.length)}`);
-      return marks;
     }
-    setFocus({ target: "continue" });
     return marks;
   };
 
   const goTo = (next: Step) => {
     setStep(next);
     setStatus("");
+    setOutcome("");
     setFocus({ target: "step" });
   };
 
@@ -267,9 +287,15 @@ const DailyGame = ({
           headingRef={stepRef}
         />
       )}
+      {outcome && step !== "result" && (
+        <div ref={outcomeRef} tabIndex={-1} role="group" aria-labelledby={outcomeId}>
+          <p id={outcomeId} className="feedback daily-status daily-outcome">
+            {outcome}
+          </p>
+        </div>
+      )}
       {step === "read" && read.finished && (
         <button
-          ref={continueRef}
           type="button"
           className="primary-button daily-continue"
           onClick={() => goTo("write")}
@@ -279,7 +305,6 @@ const DailyGame = ({
       )}
       {step === "write" && write.finished && (
         <button
-          ref={continueRef}
           type="button"
           className="primary-button daily-continue"
           onClick={() => goTo("result")}

@@ -129,6 +129,7 @@ function App() {
         <Cards
           course={course}
           letter={view.letter}
+          keyShortcuts={settings.keyShortcuts}
           onHome={() => home("cards")}
         />
       );
@@ -219,14 +220,16 @@ function App() {
             <button
               type="button"
               className="quiet-button"
-              onClick={() => setView({ screen: "accessibility", back: view })}
+              data-return="accessibility"
+              onClick={() => setView({ screen: "accessibility", back: { screen: "home", focus: "accessibility" } })}
             >
               Accessibility
             </button>
             <button
               type="button"
               className="quiet-button"
-              onClick={() => setView({ screen: "privacy", back: view })}
+              data-return="privacy"
+              onClick={() => setView({ screen: "privacy", back: { screen: "home", focus: "privacy" } })}
             >
               Privacy
             </button>

@@ -82,6 +82,9 @@ const ACTIVATES_ON_ENTER =
   '[role="checkbox"], [role="radio"], [role="switch"], [role="tab"], ' +
   '[role="menuitem"], [role="option"]';
 
+/** Controls that look like buttons but do nothing now. */
+const SHUT = '[aria-disabled="true"], [data-shut]';
+
 const hasModifier = (event: KeyboardEvent): boolean =>
   event.ctrlKey || event.metaKey || event.altKey;
 
@@ -159,9 +162,11 @@ export const useBrailleKeys = ({
       // preventDefault for the mirror case: when submitting moves focus to a
       // button (Next), the browser would activate that button with this
       // same Enter press.
+      // A shut control (aria-disabled, or data-shut on an answered choice)
+      // does nothing on Enter, so Enter does the screen's main thing.
       if (
         event.key === "Enter" &&
-        !(target && target.closest(ACTIVATES_ON_ENTER))
+        !(target && target.closest(ACTIVATES_ON_ENTER) && !target.closest(SHUT))
       ) {
         event.preventDefault();
         submit();
