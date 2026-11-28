@@ -1,4 +1,5 @@
 import React from "react";
+import { useFocusOnOpen } from "../../hooks/settleFocus";
 import { type Course, type EntryKind, getCourse } from "../../courses";
 import { itemId, kindOfLetter, LANGUAGE_LABELS, LANGUAGES, Language } from "../../game/braille";
 import { BackIcon } from "../Icons/Icons";
@@ -52,11 +53,11 @@ export const Cards = ({
   const cardRef = React.useRef<HTMLDivElement>(null);
   const shown = Math.min(index, letters.length - 1);
 
-  React.useEffect(() => headingRef.current?.focus(), []);
+  useFocusOnOpen(headingRef);
 
   const jump = (to: number) => {
+    // Focus stays on the letter used: the card's status line says the card.
     setIndex(to);
-    cardRef.current?.focus();
     cardRef.current?.scrollIntoView?.({ block: "center" });
   };
 
@@ -74,7 +75,7 @@ export const Cards = ({
       if (found < 0) return;
       event.preventDefault();
       setIndex(found);
-      cardRef.current?.focus();
+      cardRef.current?.scrollIntoView?.({ block: "center" });
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);

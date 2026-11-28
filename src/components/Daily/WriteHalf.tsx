@@ -201,7 +201,7 @@ export const WriteHalf = ({
             <Cell positions={positions} onClick={toggleDot} describedBy={describedBy} />
           )}
           {!withKeys && keyShortcuts && (
-            <ChordPad ref={padRef} canSubmit describedBy={describedBy} />
+            <ChordPad ref={padRef} canSubmit labelledBy={describedBy} />
           )}
           {withKeys && (
             <BraillerKeysHelp id={keysHelpId} canSubmit shortcuts={keyShortcuts} />
@@ -235,7 +235,8 @@ export const WriteHalf = ({
               positions={positions}
               onToggleDot={toggleDot}
               onChord={setPositions}
-              describedBy={`${describedBy} ${keysHelpId}`}
+              labelledBy={describedBy}
+              describedBy={keysHelpId}
               showLetters={showKeyLetters}
               shortcuts={keyShortcuts}
             />

@@ -4,10 +4,10 @@ import {
   cellsForLetter,
   kindOfLetter,
   Language,
-  LANGUAGE_TAGS,
 } from "../../game/braille";
 import { dotsInWords } from "../../game/cells";
 import { Cell } from "../Cell/Cell";
+import { Letter } from "../Practice/Letter";
 
 /**
  * The course's alphabet on small cards, folded away in the puzzle. The puzzle
@@ -34,12 +34,8 @@ export const LetterLookup = ({ language }: { language: Language }) => {
             if (!cell) return null;
             return (
               <li key={letter} className="daily-lookup-letter">
-                <span
-                  className="daily-lookup-print"
-                  lang={LANGUAGE_TAGS[language]}
-                >
-                  {letter}
-                </span>
+                {/* Greek letters are said by name, as everywhere else. */}
+                <Letter letter={letter} language={language} className="daily-lookup-print" />
                 <Cell positions={cell} size="small" />
                 <span className="sr-only">: {dotsInWords(cell)}</span>
               </li>

@@ -1,4 +1,5 @@
 import React from "react";
+import { focusAfterSettle } from "../../hooks/settleFocus";
 import { clearPendingEmail, loadPendingEmail, savePendingEmail } from "../../account/pending";
 import { emailCodeEnabled } from "../../account/config";
 import type { AccountActions, AccountState } from "../../account/types";
@@ -45,6 +46,14 @@ export const Account = ({
   const [email, setEmail] = React.useState(() => pendingEmail ?? "");
   const [code, setCode] = React.useState("");
   const [fieldError, setFieldError] = React.useState("");
+  // Whether the error is about what was typed in the field. A failure such
+  // as no connection is said in the same place but doesn't mark the field
+  // invalid: nothing in it is wrong.
+  const [fieldInvalid, setFieldInvalid] = React.useState(false);
+  const showError = (text: string, invalid: boolean) => {
+    setFieldError(text);
+    setFieldInvalid(invalid);
+  };
   const [message, setMessage] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [confirming, setConfirming] = React.useState(false);
@@ -58,7 +67,11 @@ export const Account = ({
       confirm: confirmRef,
       delete: deleteRef,
     };
-    refs[focus.target].current?.focus();
+    const move = () => refs[focus.target].current?.focus();
+    // The screen's title and a new step are new to the page, so focus waits
+    // for them to settle. A field already on the page takes it at once.
+    if (focus.target === "title" || focus.target === "step") return focusAfterSettle(move);
+    move();
   }, [focus]);
 
   // Opening the screen is when the account code is first needed.
@@ -66,16 +79,33 @@ export const Account = ({
 
   // Signed in or out from elsewhere (another tab, a sign-in link): say so by
   // moving to the new step. Not when the account code first loads.
+  const retrying = React.useRef(false);
+  const retry = () => {
+    retrying.current = true;
+    actions.load();
+  };
   const previousPhase = React.useRef(state.phase);
   React.useEffect(() => {
     const before = previousPhase.current;
     previousPhase.current = state.phase;
     const settled = (phase: string) => phase === "signedIn" || phase === "signedOut";
     if (before !== state.phase && settled(before) && settled(state.phase)) {
-      stepRef.current?.focus();
+      return focusAfterSettle(() => stepRef.current?.focus());
+    }
+    // Try again after no connection: its button went with the screen, so
+    // focus goes to the step that came instead ("No connection" again, or
+    // the sign-in form) once the account code has answered.
+    if (retrying.current && state.phase !== "loading" && state.phase !== before) {
+      retrying.current = false;
+      return focusAfterSettle(() => stepRef.current?.focus());
     }
   }, [state.phase]);
+  // Try again now (sync) goes once the sync starts again. It stays, shut,
+  // while it has focus, so focus isn't lost and the sync state is still said.
+  const [holdSync, setHoldSync] = React.useState(false);
 
+  const syncFailed =
+    state.phase === "signedIn" && (state.sync === "offline" || state.sync === "error");
   const linkError = state.phase === "signedOut" ? state.linkError : undefined;
   const status = message || (linkError ? errorText(linkError, emailCode) : "");
   const errorId = `${id}-error`;
@@ -96,7 +126,7 @@ export const Account = ({
     const address = email.trim();
     const problem = checkEmail(address);
     if (problem) {
-      setFieldError(problem);
+      showError(problem, true);
       setFocus({ target: "email" });
       return;
     }
@@ -104,13 +134,13 @@ export const Account = ({
       setMessage("");
       const result = await actions.sendCode(address);
       if (!result.ok) {
-        setFieldError(errorText(result.error, emailCode));
+        showError(errorText(result.error, emailCode), result.error === "badEmail");
         return;
       }
       savePendingEmail(address);
       setPendingEmail(address);
       setCode("");
-      setFieldError("");
+      showError("", false);
       setMessage(emailCode ? "Code sent. Check your email." : "Link sent. Check your email.");
       setFocus({ target: emailCode ? "code" : "step" });
     });
@@ -120,20 +150,20 @@ export const Account = ({
     event.preventDefault();
     const digits = cleanCode(code);
     if (!digits || !pendingEmail) {
-      setFieldError(CODE_ERROR);
+      showError(CODE_ERROR, true);
       setFocus({ target: "code" });
       return;
     }
     void run(async () => {
       const result = await actions.verifyCode(pendingEmail, digits);
       if (!result.ok) {
-        setFieldError(errorText(result.error, emailCode));
+        showError(errorText(result.error, emailCode), result.error === "badCode");
         setFocus({ target: "code" });
         return;
       }
       clearPendingEmail();
       setPendingEmail(undefined);
-      setFieldError("");
+      showError("", false);
       setMessage("You are signed in.");
       setFocus({ target: "step" });
     });
@@ -144,11 +174,11 @@ export const Account = ({
       if (!pendingEmail) return;
       const result = await actions.sendCode(pendingEmail);
       if (!result.ok) {
-        setFieldError(errorText(result.error, emailCode));
+        showError(errorText(result.error, emailCode), false);
         return;
       }
       savePendingEmail(pendingEmail);
-      setFieldError("");
+      showError("", false);
       setCode("");
       setMessage(
         emailCode
@@ -161,7 +191,7 @@ export const Account = ({
   const changeEmail = () => {
     clearPendingEmail();
     setPendingEmail(undefined);
-    setFieldError("");
+    showError("", false);
     setMessage("");
     setFocus({ target: "email" });
   };
@@ -217,8 +247,18 @@ export const Account = ({
               <span aria-hidden="true">{state.sync === "synced" ? "✓ " : ""}</span>
               {SYNC_TEXT[state.sync ?? "syncing"]}
             </p>
-            {(state.sync === "offline" || state.sync === "error") && (
-              <button type="button" className="quiet-button" onClick={actions.syncNow}>
+            {(syncFailed || holdSync) && (
+              <button
+                type="button"
+                className="quiet-button"
+                aria-disabled={!syncFailed || undefined}
+                onClick={() => {
+                  if (!syncFailed) return;
+                  setHoldSync(true);
+                  actions.syncNow();
+                }}
+                onBlur={() => setHoldSync(false)}
+              >
                 Try again now
               </button>
             )}
@@ -335,7 +375,7 @@ export const Account = ({
             maxLength={12}
             spellCheck={false}
             value={code}
-            aria-invalid={fieldError ? true : undefined}
+            aria-invalid={fieldInvalid || undefined}
             aria-describedby={`${id}-code-hint ${errorId}`}
             onChange={(event) => setCode(event.currentTarget.value)}
           />
@@ -380,7 +420,7 @@ export const Account = ({
             autoCapitalize="none"
             spellCheck={false}
             value={email}
-            aria-invalid={fieldError ? true : undefined}
+            aria-invalid={fieldInvalid || undefined}
             aria-describedby={`${id}-email-hint ${errorId}`}
             onChange={(event) => setEmail(event.currentTarget.value)}
           />
@@ -408,7 +448,7 @@ export const Account = ({
           Accounts need an internet connection. You can keep playing without
           one, and your progress stays on this device.
         </p>
-        <button type="button" className="outline-button account-wide" onClick={actions.load}>
+        <button type="button" className="outline-button account-wide" onClick={retry}>
           Try again
         </button>
       </section>

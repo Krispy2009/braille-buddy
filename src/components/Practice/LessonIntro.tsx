@@ -1,4 +1,6 @@
 import React from "react";
+import { useFocusOnOpen } from "../../hooks/settleFocus";
+import { OWNS_ARROWS } from "../../hooks/ownsArrows";
 import type { Course, Lesson } from "../../courses";
 import { CloseIcon } from "../Icons/Icons";
 import { CardStack } from "../Cards/CardStack";
@@ -15,10 +17,6 @@ type LessonIntroProps = {
 };
 
 /** Controls that use the arrow keys themselves keep them. */
-const OWNS_ARROWS =
-  "input, textarea, select, [contenteditable], [role=slider], [role=spinbutton], " +
-  "[role=radio], [role=radiogroup], [role=tab], [role=tablist], [role=listbox], " +
-  "[role=option], [role=menu], [role=menuitem], [role=combobox], [role=grid]";
 
 /**
  * Before a lesson asks anything, its new cards: look at each letter with its
@@ -40,7 +38,7 @@ export const LessonIntro = ({ course, lesson, letters, onStart, onBack }: Lesson
   const mainRef = React.useRef<HTMLButtonElement>(null);
   const quietRef = React.useRef<HTMLButtonElement>(null);
   const refocus = React.useRef(false);
-  React.useEffect(() => headingRef.current?.focus(), []);
+  useFocusOnOpen(headingRef);
   const noun = letters.length === 1 ? "card" : "cards";
   // "letter", "number" or "sign", for the rule.
   const item = entriesNoun(course, lesson.letters).slice(0, -1);

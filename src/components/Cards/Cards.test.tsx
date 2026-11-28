@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { getCourse } from "../../courses";
 import { Cards } from "./Cards";
@@ -20,7 +20,7 @@ const card = () => screen.getByRole("status");
 test("flicks through the alphabet card by card", async () => {
   const user = userEvent.setup();
   render(<Harness />);
-  expect(screen.getByRole("heading", { level: 2 })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("heading", { level: 2 })).toHaveFocus());
   expect(card()).toHaveTextContent("Card 1 of 47: a, dot 1.");
   expect(screen.getByRole("button", { name: "Previous card" })).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Next card" }));
@@ -35,6 +35,19 @@ test("an arrow key turns the card, and a letter in the index jumps to it", async
   expect(screen.getByRole("button", { name: "z" })).toHaveAttribute("aria-current", "true");
   await user.keyboard("{ArrowLeft}");
   expect(card()).toHaveTextContent("Card 25 of 47: y");
+});
+
+test("the arrow keys turn the card from anywhere on the screen, focus staying put", async () => {
+  const user = userEvent.setup();
+  render(<Harness />);
+  const heading = screen.getByRole("heading", { level: 2 });
+  await waitFor(() => expect(heading).toHaveFocus());
+  await user.keyboard("{ArrowRight}");
+  expect(card()).toHaveTextContent("Card 2 of 47: b");
+  await waitFor(() => expect(heading).toHaveFocus());
+  await user.keyboard("k");
+  expect(card()).toHaveTextContent("Card 11 of 47: k");
+  await waitFor(() => expect(heading).toHaveFocus());
 });
 
 test("opens on the card it was given", () => {
@@ -109,7 +122,7 @@ test("Next card on the last card hands focus to Previous card, so focus isn't lo
   render(<Harness letter={englishLetters[englishLetters.length - 2]} />);
   await user.click(screen.getByRole("button", { name: "Next card" }));
   expect(screen.getByRole("button", { name: "Next card" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Previous card" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Previous card" })).toHaveFocus());
 });
 
 test("Previous card on the first card hands focus to Next card", async () => {
@@ -117,5 +130,5 @@ test("Previous card on the first card hands focus to Next card", async () => {
   render(<Harness letter={englishLetters[1]} />);
   await user.click(screen.getByRole("button", { name: "Previous card" }));
   expect(screen.getByRole("button", { name: "Previous card" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Next card" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Next card" })).toHaveFocus());
 });

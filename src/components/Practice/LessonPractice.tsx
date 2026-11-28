@@ -1,4 +1,5 @@
 import React from "react";
+import { focusAfterSettle } from "../../hooks/settleFocus";
 import type { Course, Lesson } from "../../courses";
 import {
   cellsForLetter,
@@ -92,8 +93,12 @@ type LessonPracticeProps = {
 const MAX_PIPS = 8;
 const PIP_STATES = ["new", "half", "learnt"] as const;
 
-/** How long the answer sheet settles before it takes focus. */
-const SETTLE_MS = 100;
+/** The dots raised in words, for the status region: "Dots 1 and 4 raised." */
+const dotsText = (cell: CellType) => {
+  if (raisedDots(cell).length === 0) return "No dots raised.";
+  const words = dotsInWords(cell);
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)} raised.`;
+};
 
 type FocusTarget = "heading" | "prompt" | "result" | "pad" | "finish";
 
@@ -160,6 +165,8 @@ export const LessonPractice = ({
   const [answer, setAnswer] = React.useState<Answer | null>(null);
   const [finished, setFinished] = React.useState<Finished | null>(null);
   const [status, setStatus] = React.useState("");
+  // Whether the status region says the dots raised, after a dot changed.
+  const [dotsSaid, setDotsSaid] = React.useState(false);
   // The result of the last answer, in words. Not a live region: focus moves
   // to the answer sheet it names, so it is read once, as part of that move.
   // A live region announced at the same moment as a focus move was dropped
@@ -202,15 +209,12 @@ export const LessonPractice = ({
       finish: finishRef,
     };
     const focus = () => (refs[focusRequest.target].current ?? promptRef.current)?.focus();
-    if (focusRequest.target !== "result") {
-      focus();
-      return;
-    }
-    // A moment after the sheet appears, not in the same frame: VoiceOver
-    // with Safari missed a focus move made while the page was still
-    // changing, and stayed silent.
-    const timer = window.setTimeout(focus, SETTLE_MS);
-    return () => window.clearTimeout(timer);
+    // The screen's heading, the answer sheet and the pad for a new question
+    // are new to the page, so focus waits for them to settle (in VoiceOver
+    // testing, the pad straight away was often silent). The next question's
+    // prompt was read reliably at once.
+    if (focusRequest.target !== "prompt") return focusAfterSettle(focus);
+    focus();
   }, [focusRequest]);
 
   const { letter } = parseItemId(question.item);
@@ -261,6 +265,7 @@ export const LessonPractice = ({
   const goToCell = (next: CellEntry) => {
     setEntry(next);
     const cell = currentCell(next);
+    setDotsSaid(false);
     setStatus(
       `${entryLabel(next)}, ${
         raisedDots(cell).length === 0 ? "no dots raised" : `${dotsInWords(cell)} raised`
@@ -274,10 +279,12 @@ export const LessonPractice = ({
     if (empty >= 0) {
       if (multi) {
         setEntry(moveToCell(entry, empty));
+        setDotsSaid(false);
         setStatus(
           `Raise at least one dot in cell ${empty + 1}, then check your answer.`
         );
       } else {
+        setDotsSaid(false);
         setStatus("Raise at least one dot, then check your answer.");
       }
       return;
@@ -298,6 +305,7 @@ export const LessonPractice = ({
       return;
     }
     if (raisedDots(positions).length === 0) {
+      setDotsSaid(false);
       setStatus(`Raise at least one dot in cell ${entry.current + 1} first.`);
       return;
     }
@@ -316,6 +324,7 @@ export const LessonPractice = ({
     setAnswer(null);
     setFinished(null);
     setStatus("");
+    setDotsSaid(false);
     setResult("");
     // The question is read by moving focus to it, not by the live region.
     setFocusRequest({
@@ -323,19 +332,34 @@ export const LessonPractice = ({
     });
   };
 
+  // A dot changed from the keys, a chord or a click: the status region says
+  // the dots now raised (not the letter they make, which would give the
+  // answer away), as Explore does. Focus stays put, so it is heard.
+  const changedDots = () => {
+    setStatus("");
+    setDotsSaid(true);
+  };
+
   const toggleDot = (dot: DotKey) => {
     if (writing) {
       setEntry((current) => toggleEntryDot(current, dot));
+      changedDots();
     }
   };
 
-  const setPositions = (cell: CellType) =>
+  const setPositions = (cell: CellType) => {
     setEntry((current) => setCurrentCell(current, cell));
+    changedDots();
+  };
 
   useBrailleKeys({
     onToggleDot: toggleDot,
     onChord: (cell) => writing && setPositions(cell),
-    onClear: () => writing && setEntry(clearCurrentCell),
+    onClear: () => {
+      if (!writing) return;
+      setEntry(clearCurrentCell);
+      changedDots();
+    },
     // Once answered, Enter does what the sheet's main button does.
     onSubmit: () => (asking ? submit() : finished ? finishRef.current?.click() : goNext()),
     keyShortcuts,
@@ -522,7 +546,7 @@ export const LessonPractice = ({
             />
           )}
           {writing && !withKeys && keyShortcuts && (
-            <ChordPad ref={padRef} canSubmit describedBy={describedBy} />
+            <ChordPad ref={padRef} canSubmit labelledBy={describedBy} />
           )}
           {withKeys && (
             <>
@@ -552,7 +576,8 @@ export const LessonPractice = ({
             positions={positions}
             onToggleDot={toggleDot}
             onChord={setPositions}
-            describedBy={`${describedBy} ${keysHelpId}`}
+            labelledBy={describedBy}
+            describedBy={keysHelpId}
             showLetters={showKeyLetters}
             shortcuts={keyShortcuts}
           />
@@ -614,6 +639,7 @@ export const LessonPractice = ({
             remounted. */}
         <p role="status" className={answer ? "feedback sr-only" : "feedback"}>
           {status}
+          {writing && dotsSaid && <span className="sr-only">{dotsText(positions)}</span>}
         </p>
         {answer && !answer.correct && (
           <div className="compare" aria-hidden="true">

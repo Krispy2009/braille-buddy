@@ -92,9 +92,9 @@ const finishRead = async (user: ReturnType<typeof userEvent.setup>) => {
 };
 
 describe("Read it", () => {
-  test("opens with focus on the heading and shows the word as cells, said in words", () => {
+  test("opens with focus on the heading and shows the word as cells, said in words", async () => {
     open();
-    expect(screen.getByRole("heading", { level: 2, name: /^Daily puzzle: English, / })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: /^Daily puzzle: English, / })).toHaveFocus());
     expect(screen.getByRole("heading", { level: 2 })).toHaveAccessibleName(
       "Daily puzzle: English, 15 Nov 2026"
     );
@@ -118,7 +118,7 @@ describe("Read it", () => {
     // Not also said by the live region, and the way on is the next Tab stop.
     await waitFor(() => expect(status()).toHaveTextContent(""));
     await user.tab();
-    expect(screen.getByRole("button", { name: "Go on to Write it" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Go on to Write it" })).toHaveFocus());
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(loadDaily("2026-11-15", "english").read).toEqual([english.read]);
   });
@@ -143,7 +143,7 @@ describe("Read it", () => {
     await user.type(input(), "zzz");
     await user.keyboard("{Enter}");
     await waitFor(() => expect(status()).toHaveTextContent("Not quite."));
-    expect(input()).toHaveFocus();
+    await waitFor(() => expect(input()).toHaveFocus());
     // Not selected straight away: that would make a screen reader read the
     // field over the hint.
     expect(input().selectionStart).toBe(input().selectionEnd);
@@ -181,14 +181,14 @@ describe("Write it", () => {
   test("shows the word in print, letter by letter, with focus on its heading", async () => {
     const { user } = open();
     await finishRead(user);
-    expect(screen.getByRole("heading", { level: 3, name: "Write it" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 3, name: "Write it" })).toHaveFocus());
     const letters = [...english.write];
     expect(screen.getByText(`Letter 1 of ${letters.length}:`, { exact: false })).toHaveTextContent(
       `Letter 1 of ${letters.length}: ${letters[0]}`
     );
     expect(screen.getByRole("group", { name: "Letters of your answer" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: /braille cell/i })).toBeInTheDocument();
-    expect(screen.getByRole("application", { name: "Braille keyboard" })).toBeInTheDocument();
+    expect(screen.getByRole("application", { name: /^Braille keyboard/ })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Dot 1" }));
     await user.click(screen.getByRole("button", { name: "Next letter" }));
     expect(status()).toHaveTextContent(`Letter 2 of ${letters.length}, ${letters[1]}: no dots raised.`);
@@ -196,7 +196,7 @@ describe("Write it", () => {
     await user.click(previous);
     expect(status()).toHaveTextContent(`Letter 1 of ${letters.length}, ${letters[0]}: dot 1 raised.`);
     // On the first letter it stays, shut, while it has focus, so focus isn't lost.
-    expect(previous).toHaveFocus();
+    await waitFor(() => expect(previous).toHaveFocus());
     expect(previous).toHaveAttribute("aria-disabled", "true");
     await user.click(previous);
     expect(status()).toHaveTextContent(`Letter 1 of ${letters.length}`);
@@ -213,7 +213,7 @@ describe("Write it", () => {
     expect(onProgress).toHaveBeenCalledTimes(1);
     expect(onProgress.mock.calls[0][0]).toMatchObject({ points: 50, streak: 1, lastPlayed: "2026-11-15" });
     await user.click(screen.getByRole("button", { name: "See today's result" }));
-    expect(screen.getByRole("heading", { level: 3, name: "Today's result" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 3, name: "Today's result" })).toHaveFocus());
     // One row per half: its word, the tries in words, and its row of the
     // share grid (hidden from screen readers, which hear the words).
     const [readRow, writeRow] = screen.getAllByRole("listitem");
@@ -272,7 +272,7 @@ describe("Write it", () => {
   test("brailler keys when the player chose them", async () => {
     const { user } = open({ dotEntry: "keys" });
     await finishRead(user);
-    expect(screen.getByRole("application", { name: "Brailler keys" })).toBeInTheDocument();
+    expect(screen.getByRole("application", { name: /^Brailler keys/ })).toBeInTheDocument();
     await writeCells(user, dotsOf(english.write));
     expect(outcome()).toHaveTextContent("Yes!");
   });
@@ -294,6 +294,14 @@ describe("looking up a letter", () => {
 
     await finishRead(user);
     expect(screen.getByText("Look up a letter's dots")).toBeInTheDocument();
+  });
+  test("Greek letters in the lookup are said by name", async () => {
+    const { user } = open({ language: "greek" });
+    await user.click(screen.getByText("Look up a letter's dots"));
+    const lookup = screen.getByText("Hide the letters").closest("details")!;
+    const beta = within(lookup).getAllByRole("listitem")[1];
+    expect(beta).toHaveTextContent(/beta/);
+    expect(within(beta).getByText("β")).toHaveAttribute("aria-hidden", "true");
   });
 });
 
@@ -338,7 +346,7 @@ describe("the result", () => {
     const onProgress = vi.fn();
     open({ onProgress });
     expect(screen.getByRole("heading", { level: 3, name: "Today's result" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: /^Daily puzzle: English, / })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: /^Daily puzzle: English, / })).toHaveFocus());
     expect(onProgress).not.toHaveBeenCalled();
   });
 

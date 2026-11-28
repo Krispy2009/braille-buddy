@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { CellType, CLEAR_CELL } from "../game/braille";
@@ -354,7 +354,7 @@ describe("number keys, clear and submit", () => {
     render(<Moving />);
     act(() => screen.getByRole("button", { name: "Start" }).focus());
     await user.keyboard("{Enter}");
-    expect(screen.getByTestId("target")).toHaveFocus();
+    await waitFor(() => expect(screen.getByTestId("target")).toHaveFocus());
     expect(onSubmit).not.toHaveBeenCalled();
 
     await user.keyboard("{Enter}");
@@ -380,7 +380,7 @@ describe("number keys, clear and submit", () => {
     };
     render(<Submitting />);
     await user.keyboard("{Enter}");
-    expect(screen.getByRole("button", { name: "Next" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Next" })).toHaveFocus());
     expect(onButton).not.toHaveBeenCalled();
   });
 });

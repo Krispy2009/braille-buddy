@@ -1,4 +1,5 @@
 import React from "react";
+import { focusAfterSettle } from "../../hooks/settleFocus";
 import type { Course } from "../../courses";
 import {
   cellsForLetter,
@@ -152,9 +153,11 @@ export const Home = ({
     if (!focus) return;
     // The document, not only Home: Accessibility and Privacy sit in the
     // site footer, which App draws below Home.
-    (root.current?.ownerDocument ?? document)
-      .querySelector<HTMLElement>(`[data-return="${focus}"]`)
-      ?.focus();
+    return focusAfterSettle(() =>
+      (root.current?.ownerDocument ?? document)
+        .querySelector<HTMLElement>(`[data-return="${focus}"]`)
+        ?.focus()
+    );
   }, [focus]);
 
   // Phone overscroll: Safari paints the rubber-band with one colour, the
@@ -198,6 +201,7 @@ export const Home = ({
   const cells = cellsForLetter(letter, course.id) ?? [CLEAR_CELL];
   const cell = cells[cells.length - 1];
   const isNew = !progress.letters[itemId(course.id, letter)];
+  const cardState = isNew ? "new" : learnt(letter) ? "learnt" : "learning";
   const number = String(allLetters.indexOf(letter) + 1).padStart(2, "0");
   const streak = currentStreak(progress, now());
   // Nothing to count is said kindly: no "0 points", and no "0 days in a
@@ -296,12 +300,12 @@ export const Home = ({
         <button
           type="button"
           className="deck-card deck-front"
-          aria-label={`Card ${Number(number)}: ${spokenLetter(letter, course.id)}, ${cellsInWords(cells)}. ${action}.`}
+          aria-label={`Card ${Number(number)}, ${cardState}: ${spokenLetter(letter, course.id)}, ${cellsInWords(cells)}. ${action}.`}
           onClick={start}
         >
           <span className="deck-card-top" aria-hidden="true">
             <span>card {number}</span>
-            <span>{isNew ? "new" : learnt(letter) ? "learnt" : "learning"}</span>
+            <span>{cardState}</span>
           </span>
           <span className="deck-card-middle" aria-hidden="true">
             <span className="deck-letter" lang={LANGUAGE_TAGS[course.id]}>

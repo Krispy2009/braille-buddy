@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { CellType, CLEAR_CELL, DotKey } from "../../game/braille";
@@ -223,7 +223,7 @@ describe("physical keyboard", () => {
     expect(onChord).not.toHaveBeenCalled();
 
     await user.tab();
-    expect(area).toHaveFocus();
+    await waitFor(() => expect(area).toHaveFocus());
     await user.keyboard("{f>}{j>}{/j}{/f}");
     expect(onChord).toHaveBeenLastCalledWith(cellOf(1, 4));
 
@@ -238,10 +238,10 @@ describe("physical keyboard", () => {
     const { user, area, key } = setup();
     await user.click(screen.getByRole("button", { name: "Before" }));
     await user.tab();
-    expect(area).toHaveFocus();
+    await waitFor(() => expect(area).toHaveFocus());
     for (const dot of [3, 2, 1, 4, 5, 6]) {
       await user.tab();
-      expect(key(dot)).toHaveFocus();
+      await waitFor(() => expect(key(dot)).toHaveFocus());
     }
   });
 

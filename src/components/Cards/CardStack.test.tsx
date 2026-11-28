@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { getCourse } from "../../courses";
@@ -116,7 +116,7 @@ test("the arrow keys, Home and End turn the cards while the stack has focus", as
   await user.keyboard("{Home}");
   expect(current()).toHaveAccessibleName("1 of 4");
   // Focus stays on the stack.
-  expect(stack()).toHaveFocus();
+  await waitFor(() => expect(stack()).toHaveFocus());
 });
 
 test("a button outside turns the card, and the cards move up the stack", async () => {
