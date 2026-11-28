@@ -20,7 +20,16 @@ import type { DailyStatus } from "../../daily/storage";
 import "./Home.css";
 
 /** The Home button that opened a screen, focused again on the way back. */
-export type HomeFocus = "settings" | "account" | "start" | "lessons" | "explore" | "daily" | "cards";
+export type HomeFocus =
+  | "settings"
+  | "account"
+  | "start"
+  | "lessons"
+  | "explore"
+  | "daily"
+  | "cards"
+  | "accessibility"
+  | "privacy";
 
 type HomeProps = {
   course: Course;
@@ -141,8 +150,10 @@ export const Home = ({
 
   React.useEffect(() => {
     if (!focus) return;
-    root.current
-      ?.querySelector<HTMLElement>(`[data-return="${focus}"]`)
+    // The document, not only Home: Accessibility and Privacy sit in the
+    // site footer, which App draws below Home.
+    (root.current?.ownerDocument ?? document)
+      .querySelector<HTMLElement>(`[data-return="${focus}"]`)
       ?.focus();
   }, [focus]);
 

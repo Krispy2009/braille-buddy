@@ -57,6 +57,9 @@
 
 /* The next lesson is the orange card, lifted. */
 .lesson-card[data-state="open"] {
+  /* The Start button's ring is drawn on the accent card, so it takes the
+     card's ink, as .base does on the brailler. */
+  --focus: var(--on-accent);
   background: var(--accent);
   color: var(--on-accent);
   box-shadow: 4px 5px 0 var(--line);
@@ -283,11 +286,11 @@
   transition: transform 90ms ease;
 }
 
-.choice:not(:disabled):active {
+.choice:not([data-shut]):active {
   transform: translate(2px, 3px);
 }
 
-.choice:disabled {
+.choice[data-shut] {
   cursor: default;
 }
 

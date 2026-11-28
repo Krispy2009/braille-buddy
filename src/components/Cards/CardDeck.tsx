@@ -100,7 +100,25 @@ export const CardDeck = ({
   const letter = letters[index];
   const first = index === 0;
   const last = index === letters.length - 1;
-  const go = (to: number) => onIndex(Math.min(Math.max(to, 0), letters.length - 1));
+  const previousRef = React.useRef<HTMLButtonElement>(null);
+  const nextRef = React.useRef<HTMLButtonElement>(null);
+  const refocus = React.useRef<React.RefObject<HTMLButtonElement | null> | null>(null);
+
+  const go = (to: number) => {
+    const next = Math.min(Math.max(to, 0), letters.length - 1);
+    // A button about to be disabled (Previous on the first card, Next on the
+    // last) would drop focus to the page, so it hands focus to the other one.
+    const active = document.activeElement;
+    if (next === 0 && active === previousRef.current) refocus.current = nextRef;
+    if (next === letters.length - 1 && active === nextRef.current) refocus.current = previousRef;
+    onIndex(next);
+  };
+
+  React.useEffect(() => {
+    const target = refocus.current;
+    refocus.current = null;
+    target?.current?.focus();
+  }, [index]);
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === "ArrowRight") go(index + 1);
@@ -133,6 +151,7 @@ export const CardDeck = ({
       </div>
       <div className="card-turn">
         <button
+          ref={previousRef}
           type="button"
           className="outline-button"
           disabled={first}
@@ -141,6 +160,7 @@ export const CardDeck = ({
           Previous card
         </button>
         <button
+          ref={nextRef}
           type="button"
           className="outline-button"
           disabled={last}

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "../../App";
 
@@ -105,7 +105,9 @@ test("choosing Brailler keys changes Explore and lessons at once and is saved", 
   );
   await user.click(screen.getByRole("button", { name: "Dot 1, key F" }));
   await user.click(screen.getByRole("button", { name: "Check" }));
-  expect(screen.getByRole("status")).toHaveTextContent("Correct, plus 10 points.");
+  await waitFor(() =>
+    expect(screen.getByRole("group", { name: /^Correct, plus 10 points\./ })).toHaveFocus()
+  );
 
   // Remembered after a reload.
   unmount();
@@ -233,7 +235,7 @@ test("Keyboard shortcuts is on by default, described, and saved when switched of
   });
   expect(toggle).toBeChecked();
   expect(toggle).toHaveAccessibleDescription(
-    "Type dots with F D S J K L and 1 to 6. Turn off if these keys clash with your screen reader."
+    "Type dots with F D S J K L and 1 to 6, and jump to a card by typing its letter. Turn off if these keys clash with your screen reader."
   );
   await user.click(toggle);
   expect(toggle).not.toBeChecked();

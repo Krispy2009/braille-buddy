@@ -36,8 +36,16 @@ export const Choices = ({
             type="button"
             className="choice"
             data-mark={mark}
-            disabled={answered}
-            onClick={() => onChoose(letter)}
+            // Not disabled, nor aria-disabled: the chosen letter keeps focus
+            // while the result is said, and VoiceOver announcing it "dimmed"
+            // drowned the result out. Once answered a choice does nothing,
+            // and only the chosen one stays in the Tab order, so the next
+            // stop is the button to go on.
+            data-shut={answered || undefined}
+            tabIndex={answered && letter !== chosen ? -1 : undefined}
+            onClick={() => {
+              if (!answered) onChoose(letter);
+            }}
           >
             <Letter letter={letter} language={language} />
             {/* The result is announced in words, the marks are for sight. */}

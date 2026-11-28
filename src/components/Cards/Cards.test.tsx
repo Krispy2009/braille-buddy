@@ -3,8 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { getCourse } from "../../courses";
 import { Cards } from "./Cards";
 
-const Harness = ({ letter, course = "english" }: { letter?: string; course?: string }) => (
-  <Cards course={getCourse(course)} letter={letter} onHome={() => {}} />
+const Harness = ({
+  letter,
+  course = "english",
+  keyShortcuts,
+}: {
+  letter?: string;
+  course?: string;
+  keyShortcuts?: boolean;
+}) => (
+  <Cards course={getCourse(course)} letter={letter} keyShortcuts={keyShortcuts} onHome={() => {}} />
 );
 
 const card = () => screen.getByRole("status");
@@ -83,4 +91,31 @@ test("keys with a modifier are left to the browser", async () => {
   render(<Harness />);
   await user.keyboard("{Control>}m{/Control}");
   expect(card()).toHaveTextContent("Card 1 of 47");
+});
+
+test("with keyboard shortcuts off, typing a letter leaves the card, and the hint says so", async () => {
+  const user = userEvent.setup();
+  render(<Harness keyShortcuts={false} />);
+  await user.keyboard("k");
+  expect(card()).toHaveTextContent("Card 1 of 47: a, dot 1.");
+  expect(screen.queryByText(/type a letter to jump/)).not.toBeInTheDocument();
+  expect(screen.getByText("On a keyboard, use the left and right arrow keys.")).toBeInTheDocument();
+});
+
+const englishLetters = getCourse("english").letters.map((entry) => entry.letter);
+
+test("Next card on the last card hands focus to Previous card, so focus isn't lost", async () => {
+  const user = userEvent.setup();
+  render(<Harness letter={englishLetters[englishLetters.length - 2]} />);
+  await user.click(screen.getByRole("button", { name: "Next card" }));
+  expect(screen.getByRole("button", { name: "Next card" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Previous card" })).toHaveFocus();
+});
+
+test("Previous card on the first card hands focus to Next card", async () => {
+  const user = userEvent.setup();
+  render(<Harness letter={englishLetters[1]} />);
+  await user.click(screen.getByRole("button", { name: "Previous card" }));
+  expect(screen.getByRole("button", { name: "Previous card" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Next card" })).toHaveFocus();
 });

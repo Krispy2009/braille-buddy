@@ -20,6 +20,9 @@ type ReadHalfProps = {
 };
 
 /** Part 1: the word in braille cells; the player types it in print. */
+/** How long after Check the hint goes to the live region. */
+export const SAY_AFTER_MS = 500;
+
 export const ReadHalf = ({
   puzzle,
   tries,
@@ -35,15 +38,33 @@ export const ReadHalf = ({
   const inputId = React.useId();
   const promptId = React.useId();
   const statusId = React.useId();
+  // The hint is put in the live region a moment after Check, not at once.
+  // Pressing Enter makes VoiceOver say the typed word, and a hint posted
+  // while it did so was dropped.
+  const [ready, setReady] = React.useState(status);
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => setReady(status), SAY_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+  const said = ready === status ? status : "";
   const cells = wordCells(puzzle.read, language);
   const answer = wordLetters(puzzle.read);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (onGuess(text)) {
-      // Kept to edit for the next try, selected so typing replaces it.
-      inputRef.current?.select();
-    }
+    // Kept to edit for the next try, and the first letter typed replaces
+    // it. Not selected now: selecting makes a screen reader read the field
+    // out, over the hint the status region is saying.
+    replaceNext.current = onGuess(text);
+  };
+
+  const replaceNext = React.useRef(false);
+  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!replaceNext.current) return;
+    replaceNext.current = false;
+    const typing =
+      [...event.key].length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
+    if (typing) event.currentTarget.select();
   };
 
   const rows: TryRow[] = tries.map((guess) => {
@@ -109,6 +130,7 @@ export const ReadHalf = ({
               spellCheck={false}
               aria-describedby={`${promptId} ${statusId}`}
               value={text}
+              onKeyDown={onKeyDown}
               onChange={(event) => setText(event.target.value)}
             />
             <button type="submit" className="primary-button daily-check">
@@ -118,7 +140,7 @@ export const ReadHalf = ({
         </form>
       )}
       <p id={statusId} role="status" className="feedback daily-status">
-        {status}
+        {said}
       </p>
     </div>
   );
