@@ -1,4 +1,5 @@
 import React from "react";
+import { focusAfterSettle } from "../../hooks/settleFocus";
 import type { Course, Lesson } from "../../courses";
 import {
   cellsForLetter,
@@ -92,7 +93,14 @@ type LessonPracticeProps = {
 const MAX_PIPS = 8;
 const PIP_STATES = ["new", "half", "learnt"] as const;
 
-type FocusTarget = "heading" | "prompt" | "next" | "pad" | "finish";
+/** The dots raised in words, for the status region: "Dots 1 and 4 raised." */
+const dotsText = (cell: CellType) => {
+  if (raisedDots(cell).length === 0) return "No dots raised.";
+  const words = dotsInWords(cell);
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)} raised.`;
+};
+
+type FocusTarget = "heading" | "prompt" | "result" | "pad" | "finish";
 
 // Fixed when the screen opens: a lesson finished halfway through "everything
 // so far" must not slip letters the player hasn't been taught into the mix.
@@ -157,9 +165,20 @@ export const LessonPractice = ({
   const [answer, setAnswer] = React.useState<Answer | null>(null);
   const [finished, setFinished] = React.useState<Finished | null>(null);
   const [status, setStatus] = React.useState("");
+  // Whether the status region says the dots raised, after a dot changed.
+  const [dotsSaid, setDotsSaid] = React.useState(false);
+  // The result of the last answer, in words. Not a live region: focus moves
+  // to the answer sheet it names, so it is read once, as part of that move.
+  // A live region announced at the same moment as a focus move was dropped
+  // by VoiceOver for most answers.
+  const [result, setResult] = React.useState("");
   // Letters missed in this run and not answered right since: they come up
   // more often, since a miss doesn't lower a letter that isn't learnt yet.
   const [missed, setMissed] = React.useState<ItemId[]>([]);
+  // On the first cell there is no Previous cell. When it was used to get
+  // there, it stays (shut) until focus leaves it, so focus isn't lost and a
+  // screen reader still hears which cell it is on.
+  const [holdPrevious, setHoldPrevious] = React.useState(false);
   // Opening the screen moves focus to its heading, so a screen reader says
   // which lesson this is before anything else.
   const [focusRequest, setFocusRequest] = React.useState<{
@@ -167,11 +186,13 @@ export const LessonPractice = ({
   }>({ target: "heading" });
 
   const promptId = React.useId();
+  const resultId = React.useId();
   const keysHelpId = React.useId();
   const cellLabelId = React.useId();
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   const promptRef = React.useRef<HTMLHeadingElement>(null);
   const nextRef = React.useRef<HTMLButtonElement>(null);
+  const sheetRef = React.useRef<HTMLDivElement>(null);
   const finishRef = React.useRef<HTMLButtonElement>(null);
   const padRef = React.useRef<HTMLDivElement>(null);
   // Chord typists who answered from the pad (or the brailler keys) go back
@@ -183,11 +204,17 @@ export const LessonPractice = ({
     const refs = {
       heading: headingRef,
       prompt: promptRef,
-      next: nextRef,
+      result: sheetRef,
       pad: padRef,
       finish: finishRef,
     };
-    (refs[focusRequest.target].current ?? promptRef.current)?.focus();
+    const focus = () => (refs[focusRequest.target].current ?? promptRef.current)?.focus();
+    // The screen's heading, the answer sheet and the pad for a new question
+    // are new to the page, so focus waits for them to settle (in VoiceOver
+    // testing, the pad straight away was often silent). The next question's
+    // prompt was read reliably at once.
+    if (focusRequest.target !== "prompt") return focusAfterSettle(focus);
+    focus();
   }, [focusRequest]);
 
   const { letter } = parseItemId(question.item);
@@ -221,18 +248,16 @@ export const LessonPractice = ({
       ...current.filter((item) => item !== question.item),
       ...(result.correct ? [] : [question.item]),
     ]);
-    // The result goes to the live region only. Focus moves to a button whose
-    // name doesn't repeat it, so nothing is read twice.
     const box = answered.letters[question.item]?.box ?? 0;
     const mastery = result.correct
       ? masteryText(question.item, box)
       : missText(question.item, box);
-    setStatus(
-      outcome.finished
-        ? `${resultText(question.item, result)} ${finishedText(course, outcome.finished)} You have ${outcome.progress.points} points, ${daysInARow(currentStreak(outcome.progress, now()))}.`
-        : [resultText(question.item, result), mastery].filter(Boolean).join(" ")
-    );
-    setFocusRequest({ target: outcome.finished ? "finish" : "next" });
+    const said = outcome.finished
+      ? `${resultText(question.item, result)} ${finishedText(course, outcome.finished)} You have ${outcome.progress.points} points, ${daysInARow(currentStreak(outcome.progress, now()))}.`
+      : [resultText(question.item, result), mastery].filter(Boolean).join(" ");
+    setResult(said);
+    setStatus("");
+    setFocusRequest({ target: "result" });
   };
 
   // Moving between cells is said in the live region, since focus stays on
@@ -240,6 +265,7 @@ export const LessonPractice = ({
   const goToCell = (next: CellEntry) => {
     setEntry(next);
     const cell = currentCell(next);
+    setDotsSaid(false);
     setStatus(
       `${entryLabel(next)}, ${
         raisedDots(cell).length === 0 ? "no dots raised" : `${dotsInWords(cell)} raised`
@@ -253,10 +279,12 @@ export const LessonPractice = ({
     if (empty >= 0) {
       if (multi) {
         setEntry(moveToCell(entry, empty));
+        setDotsSaid(false);
         setStatus(
           `Raise at least one dot in cell ${empty + 1}, then check your answer.`
         );
       } else {
+        setDotsSaid(false);
         setStatus("Raise at least one dot, then check your answer.");
       }
       return;
@@ -277,6 +305,7 @@ export const LessonPractice = ({
       return;
     }
     if (raisedDots(positions).length === 0) {
+      setDotsSaid(false);
       setStatus(`Raise at least one dot in cell ${entry.current + 1} first.`);
       return;
     }
@@ -295,26 +324,44 @@ export const LessonPractice = ({
     setAnswer(null);
     setFinished(null);
     setStatus("");
+    setDotsSaid(false);
+    setResult("");
     // The question is read by moving focus to it, not by the live region.
     setFocusRequest({
       target: next.kind === "dots" && returnToPad.current ? "pad" : "prompt",
     });
   };
 
+  // A dot changed from the keys, a chord or a click: the status region says
+  // the dots now raised (not the letter they make, which would give the
+  // answer away), as Explore does. Focus stays put, so it is heard.
+  const changedDots = () => {
+    setStatus("");
+    setDotsSaid(true);
+  };
+
   const toggleDot = (dot: DotKey) => {
     if (writing) {
       setEntry((current) => toggleEntryDot(current, dot));
+      changedDots();
     }
   };
 
-  const setPositions = (cell: CellType) =>
+  const setPositions = (cell: CellType) => {
     setEntry((current) => setCurrentCell(current, cell));
+    changedDots();
+  };
 
   useBrailleKeys({
     onToggleDot: toggleDot,
     onChord: (cell) => writing && setPositions(cell),
-    onClear: () => writing && setEntry(clearCurrentCell),
-    onSubmit: () => (asking ? submit() : goNext()),
+    onClear: () => {
+      if (!writing) return;
+      setEntry(clearCurrentCell);
+      changedDots();
+    },
+    // Once answered, Enter does what the sheet's main button does.
+    onSubmit: () => (asking ? submit() : finished ? finishRef.current?.click() : goNext()),
     keyShortcuts,
     // Escape closes the lesson, like the close button; Backspace clears.
     escapeClears: false,
@@ -352,6 +399,7 @@ export const LessonPractice = ({
   // The action area is one element throughout, so the live region inside it
   // is never remounted: while writing it is the brailler base (or a plain
   // row), once answered it becomes the feedback sheet.
+  const sheetFocus = answer !== null;
   const actionClass = answer
     ? `action sheet ${right ? "sheet-right" : "sheet-wrong"}${finished ? " sheet-finish" : ""}`
     : withKeys
@@ -498,7 +546,7 @@ export const LessonPractice = ({
             />
           )}
           {writing && !withKeys && keyShortcuts && (
-            <ChordPad ref={padRef} canSubmit describedBy={describedBy} />
+            <ChordPad ref={padRef} canSubmit labelledBy={describedBy} />
           )}
           {withKeys && (
             <>
@@ -511,14 +559,25 @@ export const LessonPractice = ({
         </div>
       )}
 
-      <div className={actionClass}>
+      {/* After a written answer the sheet takes focus, named by the result.
+          After a chosen letter focus stays on it and the live region below
+          says the result, so the sheet stays plain: turning it into a group
+          at that moment made VoiceOver skip the live region inside it. */}
+      <div
+        ref={sheetRef}
+        className={actionClass}
+        role={sheetFocus ? "group" : undefined}
+        aria-labelledby={sheetFocus ? resultId : undefined}
+        tabIndex={sheetFocus ? -1 : undefined}
+      >
         {withKeys && (
           <BraillerKeys
             ref={padRef}
             positions={positions}
             onToggleDot={toggleDot}
             onChord={setPositions}
-            describedBy={`${describedBy} ${keysHelpId}`}
+            labelledBy={describedBy}
+            describedBy={keysHelpId}
             showLetters={showKeyLetters}
             shortcuts={keyShortcuts}
           />
@@ -567,12 +626,20 @@ export const LessonPractice = ({
             <b>+{POINTS_PER_CORRECT}</b> points
           </p>
         )}
-        {/* Once answered, the result in full is for screen readers only: the
-            stamp, the pip and the compare cells show it. Before that the
-            region shows hints such as "Raise at least one dot". It stays the
-            same element throughout, so it is never remounted. */}
+        {/* The result in full is for screen readers only: the stamp, the pip
+            and the compare cells show it. It names the sheet, which takes
+            focus. */}
+        {answer && (
+          <p id={resultId} className="sr-only" data-result="">
+            {result}
+          </p>
+        )}
+        {/* Hints such as "Raise at least one dot", said while focus stays
+            put. It stays the same element throughout, so it is never
+            remounted. */}
         <p role="status" className={answer ? "feedback sr-only" : "feedback"}>
           {status}
+          {writing && dotsSaid && <span className="sr-only">{dotsText(positions)}</span>}
         </p>
         {answer && !answer.correct && (
           <div className="compare" aria-hidden="true">
@@ -678,11 +745,17 @@ export const LessonPractice = ({
               >
                 {isLastCell(entry) ? "Check" : "Next cell"}
               </button>
-              {multi && entry.current > 0 && (
+              {multi && (entry.current > 0 || holdPrevious) && (
                 <button
                   type="button"
                   className={withKeys ? "quiet-button" : "outline-button"}
-                  onClick={() => goToCell(previousCell(entry))}
+                  aria-disabled={entry.current === 0 || undefined}
+                  onClick={() => {
+                    if (entry.current === 0) return;
+                    if (entry.current === 1) setHoldPrevious(true);
+                    goToCell(previousCell(entry));
+                  }}
+                  onBlur={() => setHoldPrevious(false)}
                 >
                   Previous cell
                 </button>

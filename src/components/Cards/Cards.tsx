@@ -1,4 +1,5 @@
 import React from "react";
+import { useFocusOnOpen } from "../../hooks/settleFocus";
 import { type Course, type EntryKind, getCourse } from "../../courses";
 import { itemId, kindOfLetter, LANGUAGE_LABELS, LANGUAGES, Language } from "../../game/braille";
 import { BackIcon } from "../Icons/Icons";
@@ -11,6 +12,9 @@ type CardsProps = {
   course: Course;
   /** Open on this card. The first one by default. */
   letter?: string;
+  /** Typing a letter jumps to its card. Off with the keyboard shortcuts
+   * setting, so a screen reader or voice control keeps those keys. */
+  keyShortcuts?: boolean;
   /** Back to Home. */
   onHome: () => void;
 };
@@ -35,7 +39,12 @@ const plain = (text: string) =>
  * decks are a tap away, for a look only: the course itself is chosen in
  * Settings, so browsing Greek cards never moves Home or the lessons.
  */
-export const Cards = ({ course: ownCourse, letter, onHome }: CardsProps) => {
+export const Cards = ({
+  course: ownCourse,
+  letter,
+  keyShortcuts = true,
+  onHome,
+}: CardsProps) => {
   const [language, setLanguage] = React.useState<Language>(ownCourse.id);
   const course = language === ownCourse.id ? ownCourse : getCourse(language);
   const letters = course.letters.map((entry) => entry.letter);
@@ -44,17 +53,18 @@ export const Cards = ({ course: ownCourse, letter, onHome }: CardsProps) => {
   const cardRef = React.useRef<HTMLDivElement>(null);
   const shown = Math.min(index, letters.length - 1);
 
-  React.useEffect(() => headingRef.current?.focus(), []);
+  useFocusOnOpen(headingRef);
 
   const jump = (to: number) => {
+    // Focus stays on the letter used: the card's status line says the card.
     setIndex(to);
-    cardRef.current?.focus();
     cardRef.current?.scrollIntoView?.({ block: "center" });
   };
 
   // Typing a letter, digit or sign opens its card, with no need to find it
   // in the index. A pair such as "ου" opens on its first letter.
   React.useEffect(() => {
+    if (!keyShortcuts) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
       if ([...event.key].length !== 1 || event.key === " ") return;
@@ -65,11 +75,11 @@ export const Cards = ({ course: ownCourse, letter, onHome }: CardsProps) => {
       if (found < 0) return;
       event.preventDefault();
       setIndex(found);
-      cardRef.current?.focus();
+      cardRef.current?.scrollIntoView?.({ block: "center" });
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [letters]);
+  }, [letters, keyShortcuts]);
 
   return (
     <div className="screen cards">
@@ -108,8 +118,9 @@ export const Cards = ({ course: ownCourse, letter, onHome }: CardsProps) => {
       {/* Beside the card on a wide window. */}
       <div className="card-library">
         <p className="eyebrow card-hint">
-          On a keyboard, type a letter to jump to its card, or use the left and right
-          arrow keys.
+          {keyShortcuts
+            ? "On a keyboard, type a letter to jump to its card, or use the left and right arrow keys."
+            : "On a keyboard, use the left and right arrow keys."}
         </p>
 
         {GROUPS.map(({ kind, title }) => {

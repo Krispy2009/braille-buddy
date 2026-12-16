@@ -25,10 +25,10 @@ export type BrailleKeysOptions = {
    */
   keyShortcuts?: boolean;
   /**
-   * When set, chord keys only work while focus is inside this element (the
-   * ChordPad). Single letter shortcuts that work anywhere fail WCAG 2.1.4 and
-   * fire when speech input users dictate, so the UI should pass this. When
-   * omitted, chord keys work anywhere outside text fields.
+   * When set, chord keys only work while focus is inside this element.
+   * When omitted, as every screen does now, chord keys work anywhere outside
+   * text fields, from the moment the screen opens. WCAG 2.1.4 is met by
+   * `keyShortcuts`: the Keyboard shortcuts switch turns them off.
    */
   chordArea?: React.RefObject<HTMLElement | null>;
 };
@@ -81,6 +81,9 @@ const ACTIVATES_ON_ENTER =
   'button, a[href], summary, input, [role="button"], [role="link"], ' +
   '[role="checkbox"], [role="radio"], [role="switch"], [role="tab"], ' +
   '[role="menuitem"], [role="option"]';
+
+/** Controls that look like buttons but do nothing now. */
+const SHUT = '[aria-disabled="true"], [data-shut]';
 
 const hasModifier = (event: KeyboardEvent): boolean =>
   event.ctrlKey || event.metaKey || event.altKey;
@@ -159,9 +162,11 @@ export const useBrailleKeys = ({
       // preventDefault for the mirror case: when submitting moves focus to a
       // button (Next), the browser would activate that button with this
       // same Enter press.
+      // A shut control (aria-disabled, or data-shut on an answered choice)
+      // does nothing on Enter, so Enter does the screen's main thing.
       if (
         event.key === "Enter" &&
-        !(target && target.closest(ACTIVATES_ON_ENTER))
+        !(target && target.closest(ACTIVATES_ON_ENTER) && !target.closest(SHUT))
       ) {
         event.preventDefault();
         submit();

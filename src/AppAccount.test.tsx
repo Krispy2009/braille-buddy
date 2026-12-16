@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 
@@ -36,11 +36,11 @@ test("Account on Home opens the Account screen, which loads the account code", a
   const user = userEvent.setup();
   render(<App />);
   await user.click(screen.getByRole("button", { name: "Account" }));
-  expect(screen.getByRole("heading", { level: 2, name: "Account" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Account" })).toHaveFocus());
   expect(await screen.findByLabelText("Email address")).toBeInTheDocument();
   expect(startAccount).toHaveBeenCalledTimes(1);
   await user.click(screen.getByRole("button", { name: "Back" }));
-  expect(screen.getByRole("button", { name: "Account" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Account" })).toHaveFocus());
 });
 
 test("a saved session loads the account code as the app starts", async () => {
@@ -61,17 +61,17 @@ test("Privacy is linked from Home, Settings and Account", async () => {
   const user = userEvent.setup();
   render(<App />);
   await user.click(screen.getByRole("button", { name: "Privacy" }));
-  expect(screen.getByRole("heading", { level: 2, name: "Privacy" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Privacy" })).toHaveFocus());
   expect(screen.getByRole("heading", { name: "What an account stores" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Back" }));
 
   await user.click(screen.getByRole("button", { name: "Settings" }));
   await user.click(screen.getByRole("button", { name: "Privacy" }));
-  expect(screen.getByRole("heading", { level: 2, name: "Privacy" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Privacy" })).toHaveFocus());
   await user.click(screen.getByRole("button", { name: "Back" }));
   await user.click(screen.getByRole("button", { name: "Account" }));
   await user.click(screen.getByRole("button", { name: /Privacy/ }));
-  expect(screen.getByRole("heading", { level: 2, name: "Privacy" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Privacy" })).toHaveFocus());
   await user.click(screen.getByRole("button", { name: "Back" }));
   expect(screen.getByRole("heading", { level: 2, name: "Account" })).toBeInTheDocument();
 });

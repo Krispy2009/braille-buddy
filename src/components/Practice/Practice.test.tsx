@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import type { Language } from "../../game/braille";
@@ -77,6 +77,8 @@ const start = async (
 ) => {
   await user.click(startButton(name));
   await passIntro(user);
+  // The lesson's heading takes focus once the screen has settled.
+  await waitFor(() => expect(screenHeading()).toHaveFocus());
 };
 /**
  * New letters show their cards first, and practising starts after the last
@@ -91,6 +93,12 @@ const passIntro = async (user: ReturnType<typeof userEvent.setup>) => {
 };
 
 const status = () => screen.getByRole("status");
+/** What a screen reader hears about the last answer: the result that names
+ * the focused answer sheet once answered, the status region's hint before. */
+const feedback = () => document.querySelector<HTMLElement>("[data-result]") ?? status();
+/** The answer sheet, which takes focus once answered and is named by the result. */
+const answerSheet = () =>
+  screen.getByRole("group", { name: document.querySelector("[data-result]")?.textContent ?? "" });
 const screenHeading = () => screen.getByRole("heading", { level: 2 });
 const prompt = () => screen.getByRole("heading", { level: 3 });
 // The marked dots of the wrong answer's compare cells, as "4:extra".
@@ -205,10 +213,12 @@ describe("lesson list", () => {
     );
     expect(screen.getByText("Finish Letters a to e first.")).toBeVisible();
 
+    // From the list's heading, once the screen has settled.
+    await waitFor(() => expect(screenHeading()).toHaveFocus());
     await user.tab();
     await user.tab();
     await user.tab();
-    expect(locked).toHaveFocus();
+    await waitFor(() => expect(locked).toHaveFocus());
     await user.keyboard("{Enter}");
     await user.click(locked);
     expect(screenHeading()).toHaveAccessibleName("English lessons");
@@ -243,8 +253,13 @@ describe("lesson list", () => {
     expect(points()).toHaveTextContent("80");
     expect(stat(/^\d+ points$/)).toBeUndefined();
     expect(streak()).toHaveTextContent("2 days in a row");
-    // Said with commas between: "30 English points, 80 points in all, 2 days in a row".
-    expect(score()).toHaveTextContent("30 English points, 80 points in all, 2 days in a row");
+    // Said as one sentence, not piece by piece.
+    expect(score()?.querySelector(".sr-only")).toHaveTextContent(
+      /^30 English points, 80 points in all, 2 days in a row\.$/
+    );
+    score()
+      ?.querySelectorAll(":scope > span:not(.sr-only)")
+      .forEach((span) => expect(span).toHaveAttribute("aria-hidden", "true"));
     expect(score()?.closest("[aria-live], [role=status]")).toBeNull();
   });
 
@@ -276,7 +291,7 @@ describe("letter to dots", () => {
     await start(user);
 
     expect(screenHeading()).toHaveAccessibleName("English: Letters a to e");
-    expect(screenHeading()).toHaveFocus();
+    await waitFor(() => expect(screenHeading()).toHaveFocus());
     expect(learnt()).toHaveAttribute("aria-valuetext", "0 of 5 letters learnt");
     expect(prompt()).toHaveAccessibleName("Write the letter a in braille");
     // A new player taps the cell's dots.
@@ -284,7 +299,7 @@ describe("letter to dots", () => {
       screen.getByRole("group", { name: /braille cell/i })
     ).toHaveAccessibleDescription("Write the letter a in braille");
     expect(screen.queryByRole("application", { name: "Brailler keys" })).not.toBeInTheDocument();
-    expect(status()).toHaveTextContent("");
+    expect(feedback()).toHaveTextContent("");
     // Points and streak stay on the lesson list, away from the question.
     expect(score()).toBeNull();
     expect(screen.queryByText(/in a row/)).not.toBeInTheDocument();
@@ -293,9 +308,11 @@ describe("letter to dots", () => {
   test("Brailler keys: the keys are the buttons, the cell only shows", async () => {
     const { user } = setup(0, undefined, { dotEntry: "keys" });
     await start(user);
-    expect(
-      screen.getByRole("application", { name: "Brailler keys" })
-    ).toHaveAccessibleDescription(/^Write the letter a in braille On a keyboard/);
+    // The question is in the name, which VoiceOver reads as focus arrives;
+    // the description is the help.
+    const keys = screen.getByRole("application", { name: /^Brailler keys/ });
+    expect(keys).toHaveAccessibleName("Brailler keys Write the letter a in braille");
+    expect(keys).toHaveAccessibleDescription(/^On a keyboard/);
     expect(
       screen.queryByRole("group", { name: /braille cell/i })
     ).not.toBeInTheDocument();
@@ -308,14 +325,14 @@ describe("letter to dots", () => {
     test("keyboard works from the first moment, with focus on the heading", async () => {
       const { user } = setupMode();
       await start(user);
-      expect(screenHeading()).toHaveFocus();
+      await waitFor(() => expect(screenHeading()).toHaveFocus());
 
       await user.keyboard("{f>}{/f}");
       expect(dotButton(dotEntry, 1)).toHaveAttribute("aria-pressed", "true");
       await user.keyboard("{Control>}2{/Control}");
       expect(dotButton(dotEntry, 2)).toHaveAttribute("aria-pressed", "false");
       await user.keyboard("{Enter}");
-      expect(status()).toHaveTextContent("Correct, plus 10 points.");
+      expect(feedback()).toHaveTextContent("Correct, plus 10 points.");
     });
 
     test("keyboard: number keys raise dots, Enter checks and Enter moves on", async () => {
@@ -326,12 +343,12 @@ describe("letter to dots", () => {
       expect(dotButton(dotEntry, 1)).toHaveAttribute("aria-pressed", "true");
       await user.keyboard("{Enter}");
 
-      expect(status()).toHaveTextContent(
+      expect(feedback()).toHaveTextContent(
         "Correct, plus 10 points. Dot 1 makes the letter a in English. " +
           "One more right answer for the letter a to learn it."
       );
       // A lone a or i is named as a letter, never left to read as a word.
-      expect(status().textContent).not.toMatch(/(?<!letters?)\s[ai][\s.]/);
+      expect(feedback().textContent).not.toMatch(/(?<!letters?)\s[ai][\s.]/);
       // The progress shows the rule: a is halfway, nothing learnt yet.
       expect(learnt()).toHaveAttribute(
         "aria-valuetext",
@@ -341,14 +358,18 @@ describe("letter to dots", () => {
       // stamp and the pip don't.
       expect(status()).toHaveClass("sr-only");
       expect(screen.getByText("points")).toHaveTextContent("+10 points");
-      const next = screen.getByRole("button", { name: "Next question" });
-      expect(next).toHaveFocus();
+      // Focus is on the sheet the result names, so the result is read as
+      // focus arrives, not by a live region racing the focus move.
+      await waitFor(() => expect(answerSheet()).toHaveFocus());
+      expect(status()).toHaveTextContent("");
       expect(saved()).toMatchObject({ points: 10, streak: 1 });
+      await user.tab();
+      await waitFor(() => expect(screen.getByRole("button", { name: "Next question" })).toHaveFocus());
 
       await user.keyboard("{Enter}");
       expect(prompt()).toHaveAccessibleName("Write the letter b in braille");
-      expect(prompt()).toHaveFocus();
-      expect(status()).toHaveTextContent("");
+      await waitFor(() => expect(prompt()).toHaveFocus());
+      expect(feedback()).toHaveTextContent("");
       expect(dotButton(dotEntry, 1)).toHaveAttribute("aria-pressed", "false");
     });
 
@@ -360,7 +381,7 @@ describe("letter to dots", () => {
       await user.click(dotButton(dotEntry, 4));
       await user.click(screen.getByRole("button", { name: "Check" }));
 
-      expect(status()).toHaveTextContent(
+      expect(feedback()).toHaveTextContent(
         "Not quite. Dot 1 makes the letter a in English. You raised dots 1 and 4. Dot 4 is extra."
       );
       expect(screen.getByText("Answer")).toBeInTheDocument();
@@ -375,10 +396,10 @@ describe("letter to dots", () => {
       // The cell is frozen: no dot buttons, and keys do nothing.
       expect(screen.queryByRole("button", { name: /^Dot 1/ })).not.toBeInTheDocument();
       await user.keyboard("2");
-      expect(status()).toHaveTextContent("You raised dots 1 and 4.");
+      expect(feedback()).toHaveTextContent("You raised dots 1 and 4.");
 
       await user.click(screen.getByRole("button", { name: "Next question" }));
-      expect(prompt()).toHaveFocus();
+      await waitFor(() => expect(prompt()).toHaveFocus());
       expect(screen.queryByText("Answer")).not.toBeInTheDocument();
     });
 
@@ -393,7 +414,7 @@ describe("letter to dots", () => {
       expect(dotButton(dotEntry, 1)).toHaveAttribute("aria-pressed", "true");
       expect(dotButton(dotEntry, 2)).toHaveAttribute("aria-pressed", "true");
       await user.click(screen.getByRole("button", { name: "Check" }));
-      expect(status()).toHaveTextContent(
+      expect(feedback()).toHaveTextContent(
         "Correct, plus 10 points. Dots 1 and 2 make the letter b in English."
       );
       expect(saved().points).toBe(20);
@@ -417,7 +438,7 @@ describe("letter to dots", () => {
     const { user } = setup();
     await start(user);
     await user.click(screen.getByRole("button", { name: "Check" }));
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Raise at least one dot, then check your answer."
     );
     // A hint before the answer is shown as well as spoken.
@@ -429,24 +450,23 @@ describe("letter to dots", () => {
   test("Tap the cell: a chord typed in the braille keyboard answers, and focus returns there", async () => {
     const { user } = setup(0, undefined, { dotEntry: "cell" });
     await start(user);
-    const pad = screen.getByRole("application", { name: "Braille keyboard" });
+    const pad = screen.getByRole("application", { name: /^Braille keyboard/ });
 
     await user.click(pad);
     await user.keyboard("{f>}{/f}{Enter}");
-    expect(status()).toHaveTextContent("Correct, plus 10 points.");
-    expect(screen.getByRole("button", { name: "Next question" })).toHaveFocus();
+    expect(feedback()).toHaveTextContent("Correct, plus 10 points.");
+    await waitFor(() => expect(answerSheet()).toHaveFocus());
 
     await user.keyboard("{Enter}");
-    const nextPad = screen.getByRole("application", { name: "Braille keyboard" });
-    expect(nextPad).toHaveFocus();
-    // Focus skips the heading, so the pad reads the question first.
-    expect(nextPad).toHaveAccessibleDescription(
-      /^Write the letter b in braille Hold F D S/
-    );
+    const nextPad = screen.getByRole("application", { name: /^Braille keyboard/ });
+    await waitFor(() => expect(nextPad).toHaveFocus());
+    // Focus skips the heading, so the pad's name says the new question.
+    expect(nextPad).toHaveAccessibleName("Braille keyboard Write the letter b in braille");
+    expect(nextPad).toHaveAccessibleDescription(/^Hold F D S/);
 
     // b is dots 1 and 2.
     await user.keyboard("{f>}{d>}{/d}{/f}{Enter}");
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Correct, plus 10 points. Dots 1 and 2 make the letter b in English."
     );
     expect(saved().points).toBe(20);
@@ -455,27 +475,40 @@ describe("letter to dots", () => {
   test("Brailler keys: a chord typed in the keys answers, and focus returns there", async () => {
     const { user } = setup(0, undefined, { dotEntry: "keys" });
     await start(user);
-    const keys = screen.getByRole("application", { name: "Brailler keys" });
+    const keys = screen.getByRole("application", { name: /^Brailler keys/ });
 
     // The keys area is the first Tab stop after the heading.
     await user.tab();
-    expect(keys).toHaveFocus();
+    await waitFor(() => expect(keys).toHaveFocus());
     await user.keyboard("{f>}{/f}{Enter}");
-    expect(status()).toHaveTextContent("Correct, plus 10 points.");
-    expect(screen.getByRole("button", { name: "Next question" })).toHaveFocus();
+    expect(feedback()).toHaveTextContent("Correct, plus 10 points.");
+    await waitFor(() => expect(answerSheet()).toHaveFocus());
 
     await user.keyboard("{Enter}");
-    const nextKeys = screen.getByRole("application", { name: "Brailler keys" });
-    expect(nextKeys).toHaveFocus();
-    expect(nextKeys).toHaveAccessibleDescription(
-      /^Write the letter b in braille On a keyboard, hold/
-    );
+    const nextKeys = screen.getByRole("application", { name: /^Brailler keys/ });
+    await waitFor(() => expect(nextKeys).toHaveFocus());
+    expect(nextKeys).toHaveAccessibleName("Brailler keys Write the letter b in braille");
+    expect(nextKeys).toHaveAccessibleDescription(/^On a keyboard, hold/);
 
     await user.keyboard("{f>}{d>}{/d}{/f}{Enter}");
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Correct, plus 10 points. Dots 1 and 2 make the letter b in English."
     );
     expect(saved().points).toBe(20);
+  });
+
+  test("raising dots from the keyboard says the dots, never the letter they make", async () => {
+    const { user } = setup(0, undefined, { dotEntry: "cell" });
+    await start(user);
+    await user.keyboard("1");
+    expect(status()).toHaveTextContent(/^Dot 1 raised\.$/);
+    await user.keyboard("{f>}{j>}{/j}{/f}");
+    expect(status()).toHaveTextContent(/^Dots 1 and 4 raised\.$/);
+    await user.keyboard("{Backspace}");
+    expect(status()).toHaveTextContent(/^No dots raised\.$/);
+    // A hint replaces it.
+    await user.keyboard("{Enter}");
+    expect(status()).toHaveTextContent(/^Raise at least one dot/);
   });
 
   test("Brailler keys: Tab, Space and Enter on the keys, then Check", async () => {
@@ -483,14 +516,15 @@ describe("letter to dots", () => {
     await start(user);
     await user.tab(); // the keys area
     await user.tab(); // dot 3, the first key in Perkins order
-    expect(dotButton("keys", 3)).toHaveFocus();
+    await waitFor(() => expect(dotButton("keys", 3)).toHaveFocus());
     await user.tab();
     await user.tab();
-    expect(dotButton("keys", 1)).toHaveFocus();
+    await waitFor(() => expect(dotButton("keys", 1)).toHaveFocus());
     // On a single key Enter toggles it, once, and does not check.
     await user.keyboard("{Enter}");
     expect(dotButton("keys", 1)).toHaveAttribute("aria-pressed", "true");
-    expect(status()).toHaveTextContent("");
+    // Not checked: the status says only the dot raised.
+    expect(feedback()).toHaveTextContent(/^Dot 1 raised\.$/);
     await user.keyboard(" ");
     expect(dotButton("keys", 1)).toHaveAttribute("aria-pressed", "false");
     await user.keyboard(" ");
@@ -500,12 +534,12 @@ describe("letter to dots", () => {
     await user.tab();
     await user.tab();
     await user.tab();
-    expect(screen.getByRole("button", { name: "Check" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Check" })).toHaveFocus());
     await user.keyboard("{Enter}");
-    expect(status()).toHaveTextContent("Correct, plus 10 points.");
+    expect(feedback()).toHaveTextContent("Correct, plus 10 points.");
     // Answered from the Check button, so the next question focuses the prompt.
     await user.keyboard("{Enter}");
-    expect(prompt()).toHaveFocus();
+    await waitFor(() => expect(prompt()).toHaveFocus());
   });
 });
 
@@ -556,16 +590,37 @@ describe("dots to letter", () => {
     await start(user);
 
     await user.click(screen.getByRole("button", { name: "c" }));
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Correct, plus 10 points. Dots 1 and 4 make the letter c in English."
     );
-    expect(screen.getByRole("button", { name: "c" })).toBeDisabled();
+    // Answered: only the chosen letter keeps a Tab stop, and it does nothing now.
+    expect(screen.getByRole("button", { name: "c" })).toHaveAttribute("data-shut", "true");
+    expect(screen.getByRole("button", { name: "a" })).toHaveAttribute("tabindex", "-1");
     expect(screen.getByRole("button", { name: "c" })).toHaveAttribute(
       "data-mark",
       "right"
     );
-    expect(screen.getByRole("button", { name: "Next question" })).toHaveFocus();
+    await waitFor(() => expect(answerSheet()).toHaveFocus());
     expect(saved().points).toBe(10);
+  });
+
+  test("an answered choice does nothing, and Enter on it goes on to the next question", async () => {
+    const { user } = setup(0.5);
+    await start(user);
+    await user.tab();
+    const first = within(screen.getByRole("group", { name: /^Which letter/ }))
+      .getAllByRole("button")[0];
+    await user.keyboard("{Enter}");
+    const said = feedback().textContent;
+    // A click on the answered letter changes nothing, and Enter on it moves
+    // on, as Next question would.
+    first.focus();
+    await user.click(first);
+    expect(feedback().textContent).toBe(said);
+    first.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(prompt()).toHaveFocus());
+    expect(feedback()).toHaveTextContent("");
   });
 
   test("keyboard: a wrong answer names the right letter and the chosen one", async () => {
@@ -576,12 +631,12 @@ describe("dots to letter", () => {
     await user.tab();
     const first = within(screen.getByRole("group", { name: /^Which letter/ }))
       .getAllByRole("button")[0];
-    expect(first).toHaveFocus();
+    await waitFor(() => expect(first).toHaveFocus());
     const chosen = first.textContent;
     expect(chosen).not.toBe("c");
     await user.keyboard("{Enter}");
 
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       new RegExp(`^Not quite\\. Dots 1 and 4 make the letter c in English\\. You chose the letter\\s${chosen}, which is`)
     );
     expect(first).toHaveAttribute("data-mark", "wrong");
@@ -592,7 +647,7 @@ describe("dots to letter", () => {
     expect(saved().points).toBe(0);
 
     await user.keyboard("{Enter}");
-    expect(prompt()).toHaveFocus();
+    await waitFor(() => expect(prompt()).toHaveFocus());
     expect(prompt()).toHaveAccessibleName(/^Which letter has/);
   });
 });
@@ -606,7 +661,7 @@ test("a wrong choice marks the dots it has extra and the ones it misses", async 
   expect(markKey()).toEqual(["extra", "missed"]);
   // The compare is a picture: the same is said in words.
   expect(document.querySelector(".compare")).toHaveAttribute("aria-hidden", "true");
-  expect(status()).toHaveTextContent("Dot 4 is missing. Dot 5 is extra.");
+  expect(feedback()).toHaveTextContent("Dot 4 is missing. Dot 5 is extra.");
 });
 
 test("mixes both kinds of question", async () => {
@@ -626,7 +681,7 @@ test("never ends an announcement sentence on a single letter", async () => {
   const { user } = setup(0.5);
   await start(user);
   await user.click(screen.getByRole("button", { name: "e" }));
-  const text = status().textContent ?? "";
+  const text = feedback().textContent ?? "";
   expect(text).toMatch(
     /You chose the letter\se, which is dots 1 and 5\. Dot 4 is missing\. Dot 5 is extra\. Get the letter\sc right twice to learn it\.$/
   );
@@ -646,7 +701,7 @@ describe("Greek", () => {
     expect(glyph).toHaveAttribute("aria-hidden", "true");
 
     await user.click(choice);
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Correct, plus 10 points. Dots 1, 4 and 5 make the letter delta in Greek."
     );
   });
@@ -659,7 +714,7 @@ describe("Greek", () => {
 
     await user.keyboard("2");
     await user.click(screen.getByRole("button", { name: "Check" }));
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Not quite. Dot 1 makes the letter alpha in Greek. You raised dot 2."
     );
   });
@@ -672,7 +727,7 @@ describe("learning a letter", () => {
     await start(user);
     expect(prompt()).toHaveAccessibleName("Write the letter a in braille");
     await user.keyboard("1{Enter}");
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Correct, plus 10 points. Dot 1 makes the letter a in English. The letter a is learnt now."
     );
     expect(learnt()).toHaveAttribute("aria-valuetext", "1 of 5 letters learnt");
@@ -685,7 +740,7 @@ describe("learning a letter", () => {
     expect(prompt()).toHaveAccessibleName("Write the letter a in braille");
     await user.keyboard("2{Enter}");
 
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Not quite. Dot 1 makes the letter a in English. You raised dot 2. " +
         "You missed dot 1. Dot 2 is extra. " +
         "Your right answer still counts. Get the letter a right once more to learn it."
@@ -708,7 +763,7 @@ describe("learning a letter", () => {
     const { user } = setup(0);
     await start(user);
     await user.keyboard("2{Enter}");
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "You raised dot 2. You missed dot 1. Dot 2 is extra. Get the letter a right twice to learn it."
     );
     expect(screen.getByText(/Two more for/)).toHaveTextContent("Two more for a");
@@ -722,7 +777,7 @@ describe("learning a letter", () => {
     const { user } = setup(0);
     await start(user, "Practise again Letters a to e");
     await user.keyboard("2{Enter}");
-    expect(status()).toHaveTextContent("Dot 2 is extra. The letter a is still learnt.");
+    expect(feedback()).toHaveTextContent("Dot 2 is extra. The letter a is still learnt.");
     expect(document.querySelector(".mastery-note")).toHaveTextContent("a still learnt");
     expect(learnt()).toHaveAttribute("aria-valuetext", "5 of 5 letters learnt");
   });
@@ -739,8 +794,8 @@ describe("learning a letter", () => {
     await user.keyboard("15{Enter}{Enter}");
     expect(prompt()).toHaveAccessibleName("Write the letter e in braille");
     await user.keyboard("15{Enter}");
-    expect(status()).toHaveTextContent("Lesson done.");
-    expect(screen.getByRole("button", { name: "Next lesson" })).toHaveFocus();
+    expect(feedback()).toHaveTextContent("Lesson done.");
+    await waitFor(() => expect(answerSheet()).toHaveFocus());
   });
 
   test("a lesson answered right every time takes two questions per letter", async () => {
@@ -785,7 +840,7 @@ describe("lesson intro", () => {
     await user.click(startButton("Start Letters a to e"));
     // Opening says nothing: the heading takes focus, and the card is there
     // to read. Each turn after that is said.
-    expect(status()).toBeEmptyDOMElement();
+    expect(feedback()).toBeEmptyDOMElement();
     expect(slide()).toHaveAccessibleName("1 of 5");
     expect(slide()).toHaveTextContent("a, dot 1.");
     expect(go()).not.toBeInTheDocument();
@@ -793,15 +848,15 @@ describe("lesson intro", () => {
 
     for (const card of [2, 3, 4]) {
       await user.click(next());
-      expect(status()).toHaveTextContent(`Card ${card} of 5`);
+      expect(feedback()).toHaveTextContent(`Card ${card} of 5`);
       expect(go()).not.toBeInTheDocument();
     }
     // The same button, so focus stays on it when its label changes.
     const main = next();
     await user.click(main);
-    expect(status()).toHaveTextContent("Card 5 of 5: e, dots 1 and 5. That's the last new card.");
+    expect(feedback()).toHaveTextContent("Card 5 of 5: e, dots 1 and 5. That's the last new card.");
     expect(main).toHaveAccessibleName("Start practising");
-    expect(main).toHaveFocus();
+    await waitFor(() => expect(main).toHaveFocus());
     expect(screen.queryByRole("button", { name: "Next card" })).not.toBeInTheDocument();
 
     await user.click(main);
@@ -811,17 +866,17 @@ describe("lesson intro", () => {
   test("the arrow keys turn the cards as soon as the screen opens", async () => {
     const { user } = setup();
     await user.click(startButton("Start Letters a to e"));
-    expect(screenHeading()).toHaveFocus();
+    await waitFor(() => expect(screenHeading()).toHaveFocus());
     await user.keyboard("{ArrowRight}");
-    expect(status()).toHaveTextContent("Card 2 of 5: b");
+    expect(feedback()).toHaveTextContent("Card 2 of 5: b");
     await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
-    expect(status()).toHaveTextContent("Card 5 of 5: e");
+    expect(feedback()).toHaveTextContent("Card 5 of 5: e");
     await user.keyboard("{ArrowLeft}");
-    expect(status()).toHaveTextContent("Card 4 of 5: d");
+    expect(feedback()).toHaveTextContent("Card 4 of 5: d");
     // Not with a modifier: those belong to the browser.
     await user.keyboard("{Alt>}{ArrowLeft}{/Alt}");
-    expect(status()).toHaveTextContent("Card 4 of 5: d");
-    expect(screenHeading()).toHaveFocus();
+    expect(feedback()).toHaveTextContent("Card 4 of 5: d");
+    await waitFor(() => expect(screenHeading()).toHaveFocus());
   });
 
   test("once every card is seen, going back keeps Start practising", async () => {
@@ -829,7 +884,7 @@ describe("lesson intro", () => {
     await user.click(startButton("Start Letters a to e"));
     await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
     await user.click(previous());
-    expect(status()).toHaveTextContent("Card 4 of 5: d");
+    expect(feedback()).toHaveTextContent("Card 4 of 5: d");
     expect(next()).toBeInTheDocument();
     expect(go()).toBeInTheDocument();
 
@@ -839,14 +894,14 @@ describe("lesson intro", () => {
     await user.click(previous());
     await user.click(previous());
     expect(previous()).toBeDisabled();
-    expect(next()).toHaveFocus();
+    await waitFor(() => expect(next()).toHaveFocus());
 
     // The quiet Start practising goes on the last card; focus moves to the
     // main button, which now says the same.
     go()!.focus();
     await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
     expect(screen.getAllByRole("button", { name: "Start practising" })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Start practising" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start practising" })).toHaveFocus());
     await user.click(screen.getByRole("button", { name: "Start practising" }));
     expect(prompt()).toHaveAccessibleName("Write the letter a in braille");
   });
@@ -866,7 +921,7 @@ describe("lesson intro", () => {
     // A button turns the card.
     await user.click(next());
     expect(slide()).toHaveAccessibleName("2 of 5");
-    expect(status()).toHaveTextContent("Card 2 of 5: b, dots 1 and 2.");
+    expect(feedback()).toHaveTextContent("Card 2 of 5: b, dots 1 and 2.");
     expect(pager()).toBe(1);
     expect(previous()).toBeEnabled();
 
@@ -888,7 +943,7 @@ describe("lesson intro", () => {
       if (width) Object.defineProperty(HTMLElement.prototype, "offsetWidth", width);
     }
     expect(slide()).toHaveAccessibleName("5 of 5");
-    expect(status()).toHaveTextContent("Card 5 of 5: e, dots 1 and 5. That's the last new card.");
+    expect(feedback()).toHaveTextContent("Card 5 of 5: e, dots 1 and 5. That's the last new card.");
     expect(pager()).toBe(4);
     expect(screen.getByRole("button", { name: "Start practising" })).toBeInTheDocument();
 
@@ -913,7 +968,7 @@ describe("lesson intro", () => {
     const { user } = setup();
     await user.click(screen.getByRole("button", { name: /Letters a to e$/ }));
     expect(screen.queryByText(/Meet the new/)).not.toBeInTheDocument();
-    expect(screenHeading()).toHaveFocus();
+    await waitFor(() => expect(screenHeading()).toHaveFocus());
     expect(prompt()).toHaveAccessibleName("Write the letter a in braille");
   });
 });
@@ -936,16 +991,16 @@ describe("finishing a lesson", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "e" }));
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Correct, plus 10 points. Dots 1 and 5 make the letter e in English. " +
         "Lesson done. You learnt the letters a, b, c, d and e in this lesson, and Letters f to j is now open. " +
         "You have 10 points, 1 day in a row."
     );
     // The lesson's letters land as cards, and the heading says what was learnt.
     expect(prompt()).toHaveAccessibleName("You learnt 5 new letters");
-    expect(status().textContent).not.toMatch(/(^|\s)\p{L}\./u);
+    expect(feedback().textContent).not.toMatch(/(^|\s)\p{L}\./u);
     expect(learnt()).toHaveAttribute("aria-valuetext", "5 of 5 letters learnt");
-    expect(screen.getByRole("button", { name: "Next lesson" })).toHaveFocus();
+    await waitFor(() => expect(answerSheet()).toHaveFocus());
     expect(screen.getByRole("button", { name: "Close lesson" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Back to lessons" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Keep practising" })).toBeInTheDocument();
@@ -955,11 +1010,11 @@ describe("finishing a lesson", () => {
 
     // Keeping on in the same lesson doesn't announce it again.
     await user.click(screen.getByRole("button", { name: "Keep practising" }));
-    expect(prompt()).toHaveFocus();
+    await waitFor(() => expect(prompt()).toHaveFocus());
     await user.click(
       within(screen.getByRole("group", { name: /^Which letter/ })).getAllByRole("button")[0]
     );
-    expect(status()).not.toHaveTextContent("finished");
+    expect(feedback()).not.toHaveTextContent("finished");
     expect(screen.queryByRole("button", { name: "Next lesson" })).not.toBeInTheDocument();
 
     unmount();
@@ -986,7 +1041,7 @@ describe("finishing a lesson", () => {
 
     // The new letters are met on their cards first.
     expect(screenHeading()).toHaveAccessibleName("English: Letters f to j");
-    expect(screenHeading()).toHaveFocus();
+    await waitFor(() => expect(screenHeading()).toHaveFocus());
     expect(prompt()).toHaveTextContent("Meet the new cards");
     // The front card is the only slide a screen reader finds.
     expect(screen.getByRole("group", { name: "1 of 5" })).toHaveTextContent(
@@ -995,8 +1050,8 @@ describe("finishing a lesson", () => {
     await user.click(screen.getByRole("button", { name: "Next card" }));
     expect(screen.getByRole("status")).toHaveTextContent("Card 2 of 5: g");
     await passIntro(user);
-    expect(screenHeading()).toHaveFocus();
-    expect(status()).toHaveTextContent("");
+    await waitFor(() => expect(screenHeading()).toHaveFocus());
+    expect(feedback()).toHaveTextContent("");
     expect(learnt()).toHaveAttribute("aria-valuetext", "0 of 5 letters learnt");
   });
 
@@ -1008,7 +1063,7 @@ describe("finishing a lesson", () => {
     await user.click(screen.getByRole("button", { name: "Back to lessons" }));
 
     expect(screenHeading()).toHaveAccessibleName("English lessons");
-    expect(startButton("Practise again Letters a to e")).toHaveFocus();
+    await waitFor(() => expect(startButton("Practise again Letters a to e")).toHaveFocus());
   });
 
   test("finishing the letters opens the numbers", async () => {
@@ -1024,10 +1079,13 @@ describe("finishing a lesson", () => {
     // z is dots 1, 3, 5 and 6.
     await user.click(screen.getByRole("button", { name: "z" }));
 
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Lesson done. You learnt the letters u, v, w, x, y and z in this lesson, and Numbers 1 to 5 is now open."
     );
-    expect(screen.getByRole("button", { name: "Next lesson" })).toHaveFocus();
+    await waitFor(() => expect(answerSheet()).toHaveFocus());
+    // Enter on the sheet does what its main button does: the next lesson.
+    await user.keyboard("{Enter}");
+    expect(screen.getByText(/Numbers 1 to 5/, { selector: "h2 *, h2" })).toBeInTheDocument();
   });
 
   test("the last lesson of a course ends with plain congratulations", async () => {
@@ -1047,18 +1105,18 @@ describe("finishing a lesson", () => {
     );
     await user.click(screen.getByRole("button", { name: "closing bracket" }));
 
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Closing bracket is written with dot 5, then dots 3, 4 and 5, in English. " +
         "Lesson done. You learnt hyphen, colon, semicolon, dash, opening bracket and closing bracket in this lesson, the last one in the English course. " +
         "Congratulations, you have learnt everything it teaches."
     );
     expect(screen.queryByRole("button", { name: "Next lesson" })).not.toBeInTheDocument();
     const back = screen.getByRole("button", { name: "Back to lessons" });
-    expect(back).toHaveFocus();
+    await waitFor(() => expect(answerSheet()).toHaveFocus());
 
     await user.click(back);
     expect(screen.getByText("9 of 9 lessons done.")).toBeInTheDocument();
-    expect(startButton("Practise again Hyphen to brackets")).toHaveFocus();
+    await waitFor(() => expect(startButton("Practise again Hyphen to brackets")).toHaveFocus());
   });
 });
 
@@ -1068,7 +1126,7 @@ describe("going back and replaying", () => {
     await start(user);
     await user.click(screen.getByRole("button", { name: "Close lesson" }));
     expect(screenHeading()).toHaveAccessibleName("English lessons");
-    expect(startButton("Start Letters a to e")).toHaveFocus();
+    await waitFor(() => expect(startButton("Start Letters a to e")).toHaveFocus());
   });
 
   test("a done lesson can be played again", async () => {
@@ -1076,7 +1134,7 @@ describe("going back and replaying", () => {
     const { user } = setup();
     await start(user, "Practise again Letters a to e");
     expect(screenHeading()).toHaveAccessibleName("English: Letters a to e");
-    expect(screenHeading()).toHaveFocus();
+    await waitFor(() => expect(screenHeading()).toHaveFocus());
     expect(prompt()).toHaveAccessibleName("Write the letter a in braille");
   });
 
@@ -1092,15 +1150,15 @@ describe("going back and replaying", () => {
 
     await user.click(everything);
     expect(screenHeading()).toHaveAccessibleName("English: Everything so far");
-    expect(screenHeading()).toHaveFocus();
+    await waitFor(() => expect(screenHeading()).toHaveFocus());
     expect(learnt()).toHaveAttribute("aria-valuetext", "0 of 10 letters learnt");
     // random() = 0.99 picks the last letter met: j, dots 2, 4 and 5.
     expect(prompt()).toHaveAccessibleName("Which letter has dots 2, 4 and 5?");
 
     await user.click(screen.getByRole("button", { name: "Close lesson" }));
-    expect(
-      screen.getByRole("button", { name: "Practise everything so far" })
-    ).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Practise everything so far" })).toHaveFocus()
+    );
   });
 });
 
@@ -1170,7 +1228,7 @@ test("loads progress saved before lessons existed", async () => {
   expect(prompt()).toHaveAccessibleName("Write the letter b in braille");
   await user.keyboard("12{Enter}");
   // Totals are shown on the lesson list, not announced.
-  expect(status()).not.toHaveTextContent(/50|4 days/);
+  expect(feedback()).not.toHaveTextContent(/50|4 days/);
   await user.click(screen.getByRole("button", { name: "Close lesson" }));
   expect(points()).toHaveTextContent("50");
   expect(streak()).toHaveTextContent("4 days");
@@ -1188,7 +1246,7 @@ test("still works when storage throws", async () => {
 
   await start(user);
   await user.keyboard("1{Enter}");
-  expect(status()).toHaveTextContent("Correct, plus 10 points.");
+  expect(feedback()).toHaveTextContent("Correct, plus 10 points.");
 
   await user.click(screen.getByRole("button", { name: "Close lesson" }));
   expect(screenHeading()).toHaveAccessibleName("English lessons");
@@ -1248,26 +1306,30 @@ describe("numbers and punctuation: signs of several cells", () => {
 
     // An empty cell can't be skipped.
     await user.click(screen.getByRole("button", { name: "Next cell" }));
-    expect(status()).toHaveTextContent("Raise at least one dot in cell 1 first.");
+    expect(feedback()).toHaveTextContent("Raise at least one dot in cell 1 first.");
 
     for (const dot of [3, 4, 5, 6]) await user.click(dotButton("cell", dot));
     await user.click(screen.getByRole("button", { name: "Next cell" }));
-    expect(status()).toHaveTextContent("Cell 2 of 2, no dots raised.");
+    expect(feedback()).toHaveTextContent("Cell 2 of 2, no dots raised.");
     expect(screen.getByText("Cell 2 of 2")).toBeVisible();
     expect(cellButton(/^Cell 1 of 2, dots 3, 4, 5 and 6$/)).not.toHaveAttribute("aria-current");
     expect(cellButton(/^Cell 2 of 2, no dots$/)).toHaveAttribute("aria-current", "true");
     expect(dotButton("cell", 3)).toHaveAttribute("aria-pressed", "false");
 
     // Back to cell 1 keeps what was written there.
-    await user.click(screen.getByRole("button", { name: "Previous cell" }));
-    expect(status()).toHaveTextContent("Cell 1 of 2, dots 3, 4, 5 and 6 raised.");
+    const previous = screen.getByRole("button", { name: "Previous cell" });
+    await user.click(previous);
+    expect(feedback()).toHaveTextContent("Cell 1 of 2, dots 3, 4, 5 and 6 raised.");
     expect(dotButton("cell", 6)).toHaveAttribute("aria-pressed", "true");
+    // On the first cell it stays, shut, while it has focus, so focus isn't lost.
+    await waitFor(() => expect(previous).toHaveFocus());
+    expect(previous).toHaveAttribute("aria-disabled", "true");
     await user.click(cellButton(/^Cell 2 of 2/));
     expect(screen.queryByRole("button", { name: "Next cell" })).not.toBeInTheDocument();
 
     await user.click(dotButton("cell", 1));
     await user.click(screen.getByRole("button", { name: "Check" }));
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Correct, plus 10 points. Number 1 is written with dots 3, 4, 5 and 6, then dot 1, in English."
     );
     expect(saved().letters["english:1"]).toEqual({ correct: 1, wrong: 0, box: 1 });
@@ -1285,13 +1347,13 @@ describe("numbers and punctuation: signs of several cells", () => {
     // Forgot the number sign's partner: the digit 2 is dots 1 and 2.
     await user.keyboard("2");
     await user.keyboard("{Enter}");
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Not quite. Number 1 is written with dots 3, 4, 5 and 6, then dot 1, in English. " +
         "You raised dots 3, 4, 5 and 6, then dot 2. In cell 2, you missed dot 1 and dot 2 is extra."
     );
     // Each cell is marked on its own: only the second differs.
     expect(compareMarks()).toEqual({ given: ["2:extra"], answer: ["1:missed"] });
-    expect(screen.getByRole("button", { name: "Next question" })).toHaveFocus();
+    await waitFor(() => expect(answerSheet()).toHaveFocus());
     expect(saved().letters["english:1"]).toEqual({ correct: 0, wrong: 1, box: 0 });
   });
 
@@ -1302,7 +1364,7 @@ describe("numbers and punctuation: signs of several cells", () => {
     await user.click(cellButton(/^Cell 2 of 2/));
     await user.click(dotButton("cell", 1));
     await user.click(screen.getByRole("button", { name: "Check" }));
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Raise at least one dot in cell 1, then check your answer."
     );
     expect(screen.getByText("Cell 1 of 2")).toBeVisible();
@@ -1319,7 +1381,7 @@ describe("numbers and punctuation: signs of several cells", () => {
     expect(within(prompt()).getByText("Which sign is this?")).toBeInTheDocument();
     const choices = within(screen.getByRole("group", { name: /^Which sign/ }));
     await user.click(choices.getByRole("button", { name: "number 3" }));
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Correct, plus 10 points. Number 3 is written with dots 3, 4, 5 and 6, then dots 1 and 4, in English."
     );
   });
@@ -1340,7 +1402,7 @@ describe("numbers and punctuation: signs of several cells", () => {
     const mark = choices.getByRole("button", { name: "question mark" });
     expect(within(mark).getByText(";")).toHaveAttribute("lang", "el");
     await user.click(mark);
-    expect(status()).toHaveTextContent(
+    expect(feedback()).toHaveTextContent(
       "Correct, plus 10 points. Question mark is written with dots 2 and 6, in Greek."
     );
   });

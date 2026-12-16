@@ -287,6 +287,11 @@ button[aria-disabled="true"] {
   cursor: not-allowed;
 }
 
+/* Previous letter or cell, kept on the first one while it has focus. */
+.action button[aria-disabled="true"] {
+  opacity: 0.4;
+}
+
 /* ---- The black brailler base -------------------------------------------- */
 
 .base {

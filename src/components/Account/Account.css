@@ -118,7 +118,8 @@
 }
 
 .account-error:not(:empty)::before {
-  content: "! ";
+  /* Seen, not said: the words are the error. */
+  content: "! " / "";
   font-family: var(--mono);
 }
 

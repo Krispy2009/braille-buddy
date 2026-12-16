@@ -1,4 +1,5 @@
 import React from "react";
+import { focusAfterSettle } from "../../hooks/settleFocus";
 import type { Course, Lesson } from "../../courses";
 import { entriesNoun, learntCount, lessonStates, metLetters } from "../../game/lessons";
 import type { Progress } from "../../game/progress";
@@ -47,16 +48,20 @@ export const LessonList = ({
 
   // Opening the list focuses its heading; coming back from a lesson focuses
   // that lesson's button instead, so the player carries on from there.
-  React.useEffect(() => {
-    if (!returnTo) {
-      headingRef.current?.focus();
-      return;
-    }
-    const buttons = root.current?.querySelectorAll<HTMLElement>("[data-return]");
-    [...(buttons ?? [])]
-      .find((button) => button.dataset.return === returnTo)
-      ?.focus();
-  }, [returnTo]);
+  React.useEffect(
+    () =>
+      focusAfterSettle(() => {
+        if (!returnTo) {
+          headingRef.current?.focus();
+          return;
+        }
+        const buttons = root.current?.querySelectorAll<HTMLElement>("[data-return]");
+        [...(buttons ?? [])]
+          .find((button) => button.dataset.return === returnTo)
+          ?.focus();
+      }),
+    [returnTo]
+  );
 
   return (
     <div ref={root} className="screen lessons">
