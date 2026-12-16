@@ -39,7 +39,7 @@ test("Settings is its own screen with dot entry, theme, comfort and course", asy
   render(<App />);
   await openSettings(user);
 
-  expect(screen.getByRole("heading", { level: 2, name: "Settings" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Settings" })).toHaveFocus());
   // Nothing from Home comes along.
   expect(screen.queryByRole("button", { name: "Start lesson" })).not.toBeInTheDocument();
 
@@ -87,12 +87,12 @@ test("choosing Brailler keys changes Explore and lessons at once and is saved", 
   const keys = screen.getByRole("radio", { name: "Brailler keys" });
   await user.click(keys);
   expect(keys).toBeChecked();
-  expect(keys).toHaveFocus();
+  await waitFor(() => expect(keys).toHaveFocus());
   expect(saved()).toMatchObject({ version: 1, dotEntry: "keys" });
 
   await back(user);
   await user.click(screen.getByRole("button", { name: "Explore the cell" }));
-  expect(screen.getByRole("application", { name: "Brailler keys" })).toBeInTheDocument();
+  expect(screen.getByRole("application", { name: /^Brailler keys/ })).toBeInTheDocument();
   expect(screen.queryByRole("group", { name: /braille cell/i })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Home" }));
 
@@ -133,18 +133,18 @@ test("Change course opens Settings at the course, and Back returns to the lesson
 
   await user.click(screen.getByRole("button", { name: "Change course" }));
   const english = within(courseGroup()).getByRole("radio", { name: "English" });
-  expect(english).toHaveFocus();
+  await waitFor(() => expect(english).toHaveFocus());
 
   // Arrow keys move straight on to the other course.
   await user.keyboard("{ArrowDown}");
   const greek = within(courseGroup()).getByRole("radio", { name: "Greek" });
   expect(greek).toBeChecked();
-  expect(greek).toHaveFocus();
+  await waitFor(() => expect(greek).toHaveFocus());
   expect(localStorage.getItem("braille-buddy:practice-language")).toBe("greek");
 
   await back(user);
   expect(screen.getByRole("heading", { level: 2, name: "Greek lessons" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Change course" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Change course" })).toHaveFocus());
   await user.click(screen.getByRole("button", { name: "Start Alpha to zeta" }));
   expect(
     screen.getByRole("heading", { level: 2, name: "Greek: Alpha to zeta" })
@@ -186,7 +186,7 @@ test("the comfort switches take effect at once and are saved", async () => {
   await back(user);
   await user.click(screen.getByRole("button", { name: "Start lesson" }));
   await meetTheCards(user);
-  const keys = screen.getByRole("application", { name: "Brailler keys" });
+  const keys = screen.getByRole("application", { name: /^Brailler keys/ });
   expect(keys).toHaveClass("no-letters");
   expect(screen.getByRole("button", { name: "Dot 1, key F" })).toBeInTheDocument();
 
@@ -220,7 +220,7 @@ test("settings still change when storage throws", async () => {
   await back(user);
 
   await user.click(screen.getByRole("button", { name: "Explore the cell" }));
-  expect(screen.getByRole("application", { name: "Brailler keys" })).toBeInTheDocument();
+  expect(screen.getByRole("application", { name: /^Brailler keys/ })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Home" }));
   await user.click(screen.getByRole("button", { name: "Lessons" }));
   expect(screen.getByRole("heading", { level: 2, name: "Greek lessons" })).toBeInTheDocument();
@@ -234,6 +234,8 @@ test("Keyboard shortcuts is on by default, described, and saved when switched of
     name: /Keyboard shortcuts/,
   });
   expect(toggle).toBeChecked();
+  // The hint is said once, as the description, not in the name as well.
+  expect(toggle).toHaveAccessibleName("Keyboard shortcuts");
   expect(toggle).toHaveAccessibleDescription(
     "Type dots with F D S J K L and 1 to 6, and jump to a card by typing its letter. Turn off if these keys clash with your screen reader."
   );
@@ -250,7 +252,7 @@ test("with shortcuts off, F and 1 do nothing on Explore but the brailler keys wo
   const user = userEvent.setup();
   render(<App />);
   await user.click(screen.getByRole("button", { name: "Explore the cell" }));
-  expect(screen.getByRole("application", { name: "Brailler keys" })).toHaveClass("no-letters");
+  expect(screen.getByRole("application", { name: /^Brailler keys/ })).toHaveClass("no-letters");
   const dot1 = screen.getByRole("button", { name: "Dot 1" });
   await user.keyboard("f1");
   expect(dot1).toHaveAttribute("aria-pressed", "false");
@@ -292,7 +294,7 @@ test("Accent is three labelled swatches; choosing one sets data-accent and is sa
 
   // Arrow keys move between swatches, as in any radio group.
   await user.keyboard("{ArrowRight}");
-  expect(within(group).getByRole("radio", { name: "Mint" })).toHaveFocus();
+  await waitFor(() => expect(within(group).getByRole("radio", { name: "Mint" })).toHaveFocus());
   expect(within(group).getByRole("radio", { name: "Mint" })).toBeChecked();
   expect(root.dataset.accent).toBe("mint");
 
@@ -301,3 +303,16 @@ test("Accent is three labelled swatches; choosing one sets data-accent and is sa
   render(<App />);
   expect(root.dataset.accent).toBe("mint");
 });
+
+test.each(["Accessibility", "Privacy"])(
+  "Back from %s returns focus to the link in Settings that opened it",
+  async (name) => {
+    const user = userEvent.setup();
+    render(<App />);
+    await openSettings(user);
+    await user.click(screen.getByRole("button", { name }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Settings" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name })).toHaveFocus());
+  }
+);

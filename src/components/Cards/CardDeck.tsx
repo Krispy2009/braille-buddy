@@ -1,4 +1,5 @@
 import React from "react";
+import { OWNS_ARROWS } from "../../hooks/ownsArrows";
 import type { Course } from "../../courses";
 import {
   cellsForLetter,
@@ -120,20 +121,28 @@ export const CardDeck = ({
     target?.current?.focus();
   }, [index]);
 
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === "ArrowRight") go(index + 1);
-    else if (event.key === "ArrowLeft") go(index - 1);
-    else return;
-    event.preventDefault();
-  };
+  // Left and right turn the card from anywhere on the screen, as in a
+  // lesson's intro: the card itself can't be reached with Tab. They aren't
+  // character keys, so the Keyboard shortcuts switch doesn't cover them.
+  React.useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.shiftKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest?.(OWNS_ARROWS)) return;
+      event.preventDefault();
+      go(index + (event.key === "ArrowRight" ? 1 : -1));
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  });
 
   return (
     <div className="card-deck">
       <div
         ref={ref}
-        tabIndex={-1}
         className="flash-card"
-        onKeyDown={onKeyDown}
         onPointerDown={(event) => (swipeFrom.current = event.clientX)}
         onPointerUp={(event) => {
           if (swipeFrom.current === null) return;

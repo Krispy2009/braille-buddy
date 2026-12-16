@@ -39,6 +39,25 @@ type View =
 
 const now = () => new Date();
 
+/** Each screen's name in the page title, so the tab and a screen reader's
+ * window title say where the player is (WCAG 2.4.2). */
+const SCREEN_TITLES: Record<View["screen"], string | undefined> = {
+  home: undefined,
+  explore: "Explore",
+  daily: "Daily puzzle",
+  cards: "Cards",
+  practice: "Lessons",
+  settings: "Settings",
+  accessibility: "Accessibility",
+  account: "Account",
+  privacy: "Privacy",
+};
+
+const titleFor = (screen: View["screen"]) => {
+  const name = SCREEN_TITLES[screen];
+  return name ? `${name} – Braille Buddy` : "Braille Buddy";
+};
+
 /** Opened from a sign-in email: show the Account screen, to say how it went. */
 const firstView = (): View =>
   accountConfig() && isAuthCallback(window.location)
@@ -63,9 +82,10 @@ function App() {
     root.dataset.accent = settings.accent;
   }, [settings.lessMotion, settings.biggerText, settings.accent]);
 
-  // A new screen starts at the top, as a new page would.
+  // A new screen starts at the top, with its own title, as a new page would.
   React.useEffect(() => {
     window.scrollTo?.(0, 0);
+    document.title = titleFor(view.screen);
   }, [view.screen]);
 
   const changeSettings = (next: SettingsType) => {
@@ -180,9 +200,15 @@ function App() {
           language={language}
           onLanguageChange={changeLanguage}
           focus={view.focus}
-          onAccessibility={() => setView({ screen: "accessibility", back: view })}
-          onPrivacy={() => setView({ screen: "privacy", back: view })}
-          onAccount={accounts ? () => setView({ screen: "account", back: view }) : undefined}
+          onAccessibility={() =>
+            setView({ screen: "accessibility", back: { ...view, focus: "accessibility" } })
+          }
+          onPrivacy={() => setView({ screen: "privacy", back: { ...view, focus: "privacy" } })}
+          onAccount={
+            accounts
+              ? () => setView({ screen: "account", back: { ...view, focus: "account" } })
+              : undefined
+          }
           onBack={() => setView(view.back)}
         />
       );

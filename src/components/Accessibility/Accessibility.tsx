@@ -1,4 +1,5 @@
 import React from "react";
+import { useFocusOnOpen } from "../../hooks/settleFocus";
 import { BackIcon } from "../Icons/Icons";
 import {
   BUILT_IN,
@@ -22,7 +23,7 @@ type AccessibilityProps = {
  */
 export const Accessibility = ({ onBack }: AccessibilityProps) => {
   const headingRef = React.useRef<HTMLHeadingElement>(null);
-  React.useEffect(() => headingRef.current?.focus(), []);
+  useFocusOnOpen(headingRef);
 
   return (
     <div className="screen accessibility">
@@ -61,7 +62,15 @@ export const Accessibility = ({ onBack }: AccessibilityProps) => {
 
       <section aria-labelledby="a11y-tests">
         <h3 id="a11y-tests">Screen reader test results</h3>
-        <div className="a11y-table-wrap">
+        {/* On a narrow screen the table scrolls sideways. A Tab stop lets a
+            keyboard scroll it with the arrow keys (WCAG 2.1.1), with a name
+            of its own for screen readers. */}
+        <div
+          className="a11y-table-wrap"
+          tabIndex={0}
+          role="region"
+          aria-label="Test results table"
+        >
           <table>
             <caption className="sr-only">
               Screen reader and browser combinations, and whether Braille Buddy

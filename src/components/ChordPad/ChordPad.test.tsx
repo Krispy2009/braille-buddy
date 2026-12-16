@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { CellType, CLEAR_CELL } from "../../game/braille";
@@ -66,7 +66,7 @@ test("chords only work while the pad has focus", async () => {
   expect(onChord).not.toHaveBeenCalled();
 
   await user.click(pad);
-  expect(pad).toHaveFocus();
+  await waitFor(() => expect(pad).toHaveFocus());
   await user.keyboard("{f>}{k>}{/f}{/k}");
   expect(onChord).toHaveBeenCalledWith({
     ...CLEAR_CELL,
@@ -90,7 +90,7 @@ test("shows when chord typing is on", async () => {
 
   await user.tab();
   await user.tab();
-  expect(pad).toHaveFocus();
+  await waitFor(() => expect(pad).toHaveFocus());
   expect(pad).toHaveAttribute("data-active", "true");
   expect(screen.getByText("Chord typing is on:")).toBeInTheDocument();
 });
@@ -99,12 +99,12 @@ test("does not trap the keyboard", async () => {
   const { user, pad } = setup();
   await user.click(pad);
   await user.tab();
-  expect(screen.getByRole("button", { name: "After" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("button", { name: "After" })).toHaveFocus());
   expect(pad).toHaveAttribute("data-active", "false");
 
   await user.tab({ shift: true });
   await user.tab({ shift: true });
-  expect(screen.getByRole("button", { name: "Before" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Before" })).toHaveFocus());
 });
 
 test("shows the chord keys in dot order, F D S then J K L", () => {

@@ -25,10 +25,10 @@ export type BrailleKeysOptions = {
    */
   keyShortcuts?: boolean;
   /**
-   * When set, chord keys only work while focus is inside this element (the
-   * ChordPad). Single letter shortcuts that work anywhere fail WCAG 2.1.4 and
-   * fire when speech input users dictate, so the UI should pass this. When
-   * omitted, chord keys work anywhere outside text fields.
+   * When set, chord keys only work while focus is inside this element.
+   * When omitted, as every screen does now, chord keys work anywhere outside
+   * text fields, from the moment the screen opens. WCAG 2.1.4 is met by
+   * `keyShortcuts`: the Keyboard shortcuts switch turns them off.
    */
   chordArea?: React.RefObject<HTMLElement | null>;
 };

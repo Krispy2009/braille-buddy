@@ -12,8 +12,11 @@ type BraillerKeysProps = {
   onToggleDot: (dot: DotKey) => void;
   /** Several keys pressed together on a touch screen, then let go. */
   onChord: (cell: CellType) => void;
-  /** Ids of text read when the keys take focus: the question, then the help. */
+  /** Ids of the help, read after the name. */
   describedBy?: string;
+  /** Ids of text that is part of the name, after "Brailler keys": the
+      question, which VoiceOver then reads as focus comes back here. */
+  labelledBy?: string;
   /** Print the keyboard letter under each number (a Comfort setting). The
       letter stays in the key's name either way. */
   showLetters?: boolean;
@@ -60,9 +63,11 @@ export const BraillerKeys = ({
   onToggleDot,
   onChord,
   describedBy,
+  labelledBy,
   showLetters = true,
   shortcuts = true,
 }: BraillerKeysProps) => {
+  const nameId = React.useId();
   const touches = React.useRef(new Map<number, DotKey>());
   const chord = React.useRef({ dots: new Set<DotKey>(), multi: false, aborted: false });
   const swallow = React.useRef<{ dots: Set<DotKey>; until: number } | null>(null);
@@ -109,10 +114,16 @@ export const BraillerKeys = ({
       ref={ref}
       className={showLetters && shortcuts ? "brailler-keys" : "brailler-keys no-letters"}
       role="application"
-      aria-label="Brailler keys"
+      aria-label={labelledBy ? undefined : "Brailler keys"}
+      aria-labelledby={labelledBy ? `${nameId} ${labelledBy}` : undefined}
       aria-describedby={describedBy}
       tabIndex={0}
     >
+      {labelledBy && (
+        <span id={nameId} hidden>
+          Brailler keys
+        </span>
+      )}
       {HANDS.map((hand, index) => (
         <div key={index} className="brailler-hand">
           {hand.map((dot) => {
